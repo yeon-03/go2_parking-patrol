@@ -1,0 +1,28 @@
+# 회피만 시험 (2026-12-09): 지금 로봇 자리에서 앞으로 6 m 직진하고 멈춤. 마커·주차 칸 없음. 순찰 네모와 무관
+corners:
+  A:
+  - 0.0
+  - 0.0
+  B:
+  - 6.0
+  - 0.0
+  C:
+  - 6.0
+  - 3.0
+  D:
+  - 0.0
+  - 3.0
+exclude: []
+frame: aisle
+marker_size: 0.145
+markers: []
+pillars: []
+segments:
+  1:
+    plates: false
+  2:
+    plates: false
+  3:
+    plates: false
+  4:
+    plates: false

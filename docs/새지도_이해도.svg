@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1461" height="1185" viewBox="0 0 1461 1185" font-family="Noto Sans CJK KR, Noto Sans CJK HK, sans-serif">
+<rect width="100%" height="100%" fill="#fff"/>
+<defs><marker id="ar" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#1565c0"/></marker><marker id="rr" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#c62828"/></marker><marker id="g1" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#2e7d32"/></marker><marker id="g0" markerWidth="8" markerHeight="8" refX="1" refY="4" orient="auto"><path d="M8,0 L0,4 L8,8 z" fill="#2e7d32"/></marker></defs>
+<text x="670.8" y="28.6" font-size="23" fill="#222" text-anchor="middle" font-weight="bold">새 지도 — 마커 6개 (위에서 본 그림)</text>
+<rect x="304.2" y="748.8" width="114.4" height="260.0" fill="#f3f3f3" stroke="#555" stroke-width="1.5" />
+<text x="361.4" y="899.6" font-size="16" fill="#888" text-anchor="middle">아래 1</text>
+<rect x="304.2" y="93.6" width="114.4" height="260.0" fill="#f3f3f3" stroke="#555" stroke-width="1.5" />
+<text x="361.4" y="192.4" font-size="16" fill="#888" text-anchor="middle">위 6</text>
+<rect x="418.6" y="748.8" width="114.4" height="260.0" fill="#f3f3f3" stroke="#555" stroke-width="1.5" />
+<text x="475.8" y="899.6" font-size="16" fill="#888" text-anchor="middle">아래 2</text>
+<rect x="418.6" y="93.6" width="114.4" height="260.0" fill="#f3f3f3" stroke="#555" stroke-width="1.5" />
+<text x="475.8" y="192.4" font-size="16" fill="#888" text-anchor="middle">위 5</text>
+<rect x="533.0" y="748.8" width="114.4" height="260.0" fill="#f3f3f3" stroke="#555" stroke-width="1.5" />
+<text x="590.2" y="899.6" font-size="16" fill="#888" text-anchor="middle">아래 3</text>
+<rect x="533.0" y="93.6" width="114.4" height="260.0" fill="#f3f3f3" stroke="#555" stroke-width="1.5" />
+<text x="590.2" y="192.4" font-size="16" fill="#888" text-anchor="middle">위 4</text>
+<rect x="694.2" y="748.8" width="114.4" height="260.0" fill="#f3f3f3" stroke="#555" stroke-width="1.5" />
+<text x="751.4" y="899.6" font-size="16" fill="#888" text-anchor="middle">아래 4</text>
+<rect x="694.2" y="93.6" width="114.4" height="260.0" fill="#f3f3f3" stroke="#555" stroke-width="1.5" />
+<text x="751.4" y="192.4" font-size="16" fill="#888" text-anchor="middle">위 3</text>
+<rect x="808.6" y="748.8" width="114.4" height="260.0" fill="#f3f3f3" stroke="#555" stroke-width="1.5" />
+<text x="865.8" y="899.6" font-size="16" fill="#888" text-anchor="middle">아래 5</text>
+<rect x="808.6" y="93.6" width="114.4" height="260.0" fill="#f3f3f3" stroke="#555" stroke-width="1.5" />
+<text x="865.8" y="192.4" font-size="16" fill="#888" text-anchor="middle">위 2</text>
+<rect x="923.0" y="748.8" width="114.4" height="260.0" fill="#f3f3f3" stroke="#555" stroke-width="1.5" />
+<text x="980.2" y="899.6" font-size="16" fill="#888" text-anchor="middle">아래 6</text>
+<rect x="923.0" y="93.6" width="114.4" height="260.0" fill="#f3f3f3" stroke="#555" stroke-width="1.5" />
+<text x="980.2" y="192.4" font-size="16" fill="#888" text-anchor="middle">위 1</text>
+<rect x="265.2" y="748.8" width="31.2" height="31.2" fill="#e53935" stroke="#333" stroke-width="2" />
+<text x="280.8" y="806.0" font-size="15" fill="#c62828" text-anchor="middle" font-weight="bold">기둥 + 마커 10</text>
+<line x1="269.4" y1="748.8" x2="292.2" y2="748.8" stroke="#000" stroke-width="6"   />
+<rect x="655.2" y="748.8" width="31.2" height="31.2" fill="#e53935" stroke="#333" stroke-width="2" />
+<text x="670.8" y="806.0" font-size="15" fill="#c62828" text-anchor="middle" font-weight="bold">기둥 + 마커 11</text>
+<line x1="659.4" y1="748.8" x2="682.2" y2="748.8" stroke="#000" stroke-width="6"   />
+<rect x="1045.2" y="748.8" width="31.2" height="31.2" fill="#e53935" stroke="#333" stroke-width="2" />
+<text x="1060.8" y="806.0" font-size="15" fill="#c62828" text-anchor="middle" font-weight="bold">기둥 + 마커 12</text>
+<line x1="1049.4" y1="748.8" x2="1072.2" y2="748.8" stroke="#000" stroke-width="6"   />
+<rect x="265.2" y="322.4" width="31.2" height="31.2" fill="#e53935" stroke="#333" stroke-width="2" />
+<text x="280.8" y="304.2" font-size="15" fill="#c62828" text-anchor="middle" font-weight="bold">기둥 + 마커 15</text>
+<line x1="269.4" y1="353.6" x2="292.2" y2="353.6" stroke="#000" stroke-width="6"   />
+<rect x="655.2" y="322.4" width="31.2" height="31.2" fill="#e53935" stroke="#333" stroke-width="2" />
+<text x="670.8" y="304.2" font-size="15" fill="#c62828" text-anchor="middle" font-weight="bold">기둥 + 마커 14</text>
+<line x1="659.4" y1="353.6" x2="682.2" y2="353.6" stroke="#000" stroke-width="6"   />
+<rect x="1045.2" y="322.4" width="31.2" height="31.2" fill="#e53935" stroke="#333" stroke-width="2" />
+<text x="1060.8" y="304.2" font-size="15" fill="#c62828" text-anchor="middle" font-weight="bold">기둥 + 마커 13</text>
+<line x1="1049.4" y1="353.6" x2="1072.2" y2="353.6" stroke="#000" stroke-width="6"   />
+<rect x="280.8" y="457.6" width="780.0" height="187.2" fill="none" stroke="#1565c0" stroke-width="3" stroke-dasharray="10,6"/>
+<line x1="514.8" y1="644.8" x2="644.8" y2="644.8" stroke="#1565c0" stroke-width="3" marker-end="url(#ar)"  />
+<line x1="826.8" y1="457.6" x2="696.8" y2="457.6" stroke="#1565c0" stroke-width="3" marker-end="url(#ar)"  />
+<line x1="1060.8" y1="587.6" x2="1060.8" y2="514.8" stroke="#1565c0" stroke-width="3" marker-end="url(#ar)"  />
+<line x1="280.8" y1="514.8" x2="280.8" y2="587.6" stroke="#1565c0" stroke-width="3" marker-end="url(#ar)"  />
+<circle cx="280.8" cy="644.8" r="7" fill="#1565c0"/>
+<text x="228.8" y="652.6" font-size="19" fill="#0d47a1" text-anchor="middle" font-weight="bold">A (출발)</text>
+<circle cx="1060.8" cy="644.8" r="7" fill="#1565c0"/>
+<text x="1084.2" y="652.6" font-size="19" fill="#0d47a1" text-anchor="middle" font-weight="bold">B</text>
+<circle cx="1060.8" cy="457.6" r="7" fill="#1565c0"/>
+<text x="1084.2" y="455.0" font-size="19" fill="#0d47a1" text-anchor="middle" font-weight="bold">C</text>
+<circle cx="280.8" cy="457.6" r="7" fill="#1565c0"/>
+<text x="254.8" y="455.0" font-size="19" fill="#0d47a1" text-anchor="middle" font-weight="bold">D</text>
+<text x="670.8" y="556.4" font-size="16" fill="#1565c0" text-anchor="middle">로봇이 걷는 네모 (반시계)</text>
+<text x="670.8" y="673.4" font-size="14" fill="#b71c1c" text-anchor="middle">가운데: 오른쪽으로 돌아 마커 11 확인 → 다시 앞으로</text>
+<text x="670.8" y="439.4" font-size="14" fill="#b71c1c" text-anchor="middle">가운데: 오른쪽으로 돌아 마커 14 확인 → 다시 앞으로</text>
+<line x1="1060.8" y1="652.6" x2="1060.8" y2="741.0" stroke="#c62828" stroke-width="2.5" marker-end="url(#rr)"  stroke-dasharray="6,5"/>
+<line x1="1060.8" y1="449.8" x2="1060.8" y2="361.4" stroke="#c62828" stroke-width="2.5" marker-end="url(#rr)"  stroke-dasharray="6,5"/>
+<line x1="280.8" y1="449.8" x2="280.8" y2="361.4" stroke="#c62828" stroke-width="2.5" marker-end="url(#rr)"  stroke-dasharray="6,5"/>
+<line x1="280.8" y1="652.6" x2="280.8" y2="741.0" stroke="#c62828" stroke-width="2.5" marker-end="url(#rr)"  stroke-dasharray="6,5"/>
+<line x1="670.8" y1="683.8" x2="670.8" y2="741.0" stroke="#c62828" stroke-width="2.5" marker-end="url(#rr)"  stroke-dasharray="6,5"/>
+<line x1="670.8" y1="429.0" x2="670.8" y2="361.4" stroke="#c62828" stroke-width="2.5" marker-end="url(#rr)"  stroke-dasharray="6,5"/>
+<line x1="280.8" y1="70.2" x2="1060.8" y2="70.2" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#g1)" marker-start="url(#g0)" />
+<text x="670.8" y="54.6" font-size="16" fill="#1b5e20" text-anchor="middle" font-weight="bold">긴 변 (마커 가운데 ~ 마커 가운데) 15 m</text>
+<line x1="280.8" y1="1040.0" x2="670.8" y2="1040.0" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#g1)" marker-start="url(#g0)" />
+<text x="475.8" y="1063.4" font-size="16" fill="#1b5e20" text-anchor="middle" font-weight="bold">마커 기둥 ~ 가운데 기둥 7.5 m</text>
+<line x1="670.8" y1="1040.0" x2="1060.8" y2="1040.0" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#g1)" marker-start="url(#g0)" />
+<text x="865.8" y="1063.4" font-size="16" fill="#1b5e20" text-anchor="middle" font-weight="bold">7.5 m</text>
+<line x1="1315.6" y1="748.8" x2="1315.6" y2="353.6" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#g1)" marker-start="url(#g0)" />
+<text x="1328.6" y="540.8" font-size="16" fill="#1b5e20" text-anchor="start" font-weight="bold">기둥 ~ 기둥</text>
+<text x="1328.6" y="569.4" font-size="16" fill="#1b5e20" text-anchor="start" font-weight="bold">7.6 m</text>
+<line x1="468.0" y1="644.8" x2="468.0" y2="748.8" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#g1)" marker-start="url(#g0)" />
+<text x="478.4" y="702.0" font-size="16" fill="#1b5e20" text-anchor="start" font-weight="bold">2 m</text>
+<line x1="468.0" y1="457.6" x2="468.0" y2="353.6" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#g1)" marker-start="url(#g0)" />
+<text x="478.4" y="410.8" font-size="16" fill="#1b5e20" text-anchor="start" font-weight="bold">2 m</text>
+<line x1="304.2" y1="988.0" x2="418.6" y2="988.0" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#g1)" marker-start="url(#g0)" />
+<text x="361.4" y="975.0" font-size="16" fill="#1b5e20" text-anchor="middle" font-weight="bold">칸 폭 2.2 m</text>
+<rect x="265.2" y="751.4" width="31.2" height="26.0" fill="none" stroke="none" stroke-width="1.5" />
+<line x1="655.2" y1="839.8" x2="686.4" y2="839.8" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#g1)" marker-start="url(#g0)" />
+<text x="670.8" y="860.6" font-size="16" fill="#1b5e20" text-anchor="middle" font-weight="bold">기둥 0.6 m</text>
+<line x1="197.6" y1="644.8" x2="197.6" y2="457.6" stroke="#66a86a" stroke-width="1.2" marker-end="url(#g1)" marker-start="url(#g0)" />
+<text x="187.2" y="543.4" font-size="14" fill="#2e7d32" text-anchor="end">짧은 변</text>
+<text x="187.2" y="566.8" font-size="14" fill="#2e7d32" text-anchor="end">3.6 m (계산)</text>
+<text x="1089.4" y="676.0" font-size="14" fill="#b71c1c" text-anchor="start" font-weight="bold">B 에서</text>
+<text x="1089.4" y="697.8" font-size="14" fill="#b71c1c" text-anchor="start">① 오른쪽으로 돌아 마커 12 확인</text>
+<text x="1089.4" y="719.7" font-size="14" fill="#b71c1c" text-anchor="start">② 180° 돌아 C 쪽을 봄</text>
+<text x="1089.4" y="382.2" font-size="14" fill="#b71c1c" text-anchor="start" font-weight="bold">B → C</text>
+<text x="1089.4" y="404.0" font-size="14" fill="#b71c1c" text-anchor="start">③ 정면의 마커 13 을 보며 걸음</text>
+<text x="1089.4" y="425.9" font-size="14" fill="#b71c1c" text-anchor="start">④ C 에서 왼쪽 90°</text>
+<text x="252.2" y="382.2" font-size="14" fill="#b71c1c" text-anchor="end" font-weight="bold">D 에서</text>
+<text x="252.2" y="404.0" font-size="14" fill="#b71c1c" text-anchor="end">⑤ 오른쪽으로 돌아 마커 15 확인</text>
+<text x="252.2" y="425.9" font-size="14" fill="#b71c1c" text-anchor="end">⑥ 180° 돌아 A 쪽을 봄</text>
+<text x="252.2" y="676.0" font-size="14" fill="#b71c1c" text-anchor="end" font-weight="bold">D → A</text>
+<text x="252.2" y="697.8" font-size="14" fill="#b71c1c" text-anchor="end">⑦ 정면의 마커 10 을 보며 걸음</text>
+<text x="252.2" y="719.7" font-size="14" fill="#b71c1c" text-anchor="end">⑧ A 에서 왼쪽 90° 돌아 끝</text>
+<text x="670.8" y="1112.8" font-size="14" fill="#2e7d32" text-anchor="middle">짧은 변 = 7.6 − 2 − 2 = 3.6 m (계산)      3칸 = 2.2 × 3 = 6.6 m, 기둥 자리 = 7.5 − 6.6 = 0.9 m (기둥 0.6 m + 양옆 선·틈)</text>
+<text x="670.8" y="1141.4" font-size="14" fill="#333" text-anchor="middle">굵은 초록 = 알려 주신 값      가는 초록 = 계산      기둥의 검은 선 = 마커 붙이는 면 (통로 쪽)      빨간 점선 = 로봇이 마커를 보는 방향</text>
+</svg>

@@ -1,0 +1,127 @@
+vehicle_observer:
+  ros__parameters:
+    image_topic: /camera/image_raw
+    camera_info_topic: /camera/camera_info
+    cloud_topic: /go2/cloud_near        # go2_link (로봇 주변 2.2 m). 수신 버퍼를 올리면 /point_cloud2 도 가능
+    map_frame: map
+    process_hz: 1.0                     # 초당 처리 횟수 (GPU 면 2~3 까지)
+    max_image_age: 3.0                  # 이보다 오래된 영상은 건너뜀 (0 이면 끔). 로봇·노트북 시계가 안 맞으면 0 으로
+    car_model: yolov8n.pt               # yolov8m.pt 가 더 정확 (느림)
+    min_plate_conf: 0.8                 # 번호판 확신도 기준
+    min_plate_w: 80                     # 번호판 폭(px) 이 이보다 작으면 '더 가까이' (못 읽은 것으로)
+    use_ground_fallback: true           # LiDAR 점이 모자라면 바닥 교차점으로 위치 추정
+    ground_z: 0.0
+    # 남은 통로 폭 (lap_tracker 와 같은 값으로)
+    fire_pass_width: 3.0                # 이 폭 이상 남으면 '여유' (소방차 진입통로 3m 기준)
+    car_pass_width: 2.5                 # 이보다 좁으면 '통행 불가' (주차장 차로 최소 2.5m 기준)
+    car_width: 1.85                     # 옆에서만 보일 때 가정하는 차 폭
+    gap_slab: 1.0                       # 차 위치 앞뒤 몇 m 단면에서 폭을 잴지
+    obstacle_z_min: 0.15                # 이 높이 아래는 바닥으로 보고 무시
+    obstacle_z_max: 2.0                 # 이 높이 위는 천장/배관으로 보고 무시
+
+lap_tracker:
+  ros__parameters:
+    match_radius: 0.5                   # 회차 사이 같은 위치로 보는 반경 (m)
+    group_radius: 0.8                   # 한 회차 안에서 같은 차로 묶는 반경 (m)
+    confirm_after_sec: 1800.0           # 확정 기준: 처음 본 뒤 30분 (회사와 정할 값)
+    urgent_confirm_sec: 600.0           # 통로를 많이 막은 차는 10분만 지나도 확정 (0 이면 끔)
+    urgent_grades: [NO_FIRE, BLOCKED]   # 긴급 확정 대상 등급
+    fire_pass_width: 3.0
+    car_pass_width: 2.5
+    lap_event_topic: /patrol/event
+    lap_event_name: LAP_COMPLETE
+    lap_period_sec: 0.0                 # >0 이면 이 주기마다 자동으로 회차 끝 처리
+    map_frame: aisle                    # rviz 마커 프레임 (지도 없이 돌 때 aisle)
+
+parking_alarm:
+  ros__parameters:
+    robot_speaker_link: true            # 로봇 스피커로 재생 (go2_link 의 /go2/audio_req, 2026-12-05 실물 확인). 안 되면 local_speaker: true 로 노트북에서
+    voice: true                         # 음성 안내 (노트북 스피커): 순찰 시작/종료, 미등록·등록 차량, 번호판 확인 못 함
+    alert_kinds: [CONFIRM, STILL]       # 소리 낼 판정
+    event_kinds: [CONFIRM, STILL, RESOLVED, OBJECT_IN_FRONT, FRONT_CLEARED, LAP_SUMMARY]
+    sounds_dir: "~/parking_guard_logs/sounds"                      # 여기에 beep.wav beep2.wav warn.wav chime.wav done.wav bark.wav 를 두면 그걸 재생
+    local_speaker: false                # true 면 노트북 스피커로도 재생 (로봇 스피커 안 될 때)
+    sound_kind: bark                    # bark(멍멍) / siren
+    seconds: 5.0
+    sound_file: ""                      # wav 파일 경로를 주면 그걸 재생
+    cooldown_sec: 20.0
+
+# ---------------- 지하주차장 순찰 (지도 없이, 출발점 기준) ----------------
+origin_node:
+  ros__parameters:
+    odom_frame: odom
+    base_frame: base_link
+    aisle_frame: aisle
+    auto_set: true                      # 처음 켤 때 로봇 자리 = 출발점 A (저장 파일이 있으면 그걸 씀 → 대시보드 '여기를 출발점으로')
+
+patrol_node:
+  ros__parameters:
+    p_slot_check: true                  # 칸 가운데마다 서서 차 줄 쪽으로 돌아봄 (2026-12-05). false 면 예전 방식(차를 보고 찾아감)
+    cmd_topic: /go2/key_cmd_vel         # go2_link --move 가 받는 토픽 (drive_guard 를 거쳐 로봇으로)
+    cloud_topic: /go2/cloud_near        # /point_cloud2 는 수신 버퍼(rmem_max) 문제로 끊김
+    yaw_source: tf                      # imu 로 바꾸면 imu_topic 방향 사용 (go2_link 가 /go2/imu 를 낼 때)
+    imu_topic: /go2/imu
+    ground_mode: body                   # 바닥 = 몸통 높이 - body_height (광택 바닥 반사 때문에 점으로 안 잼)
+    body_height: 0.31
+    rate: 10.0
+    pose_timeout: 0.5                   # 위치 TF 가 이 시간 넘게 안 오면 정지
+    cloud_timeout: 1.5                  # LiDAR 가 이 시간 넘게 안 오면 정지
+    cloud_slow_after: 0.4               # 이보다 늦으면 멈추진 않고 아주 천천히 (0.1 m/s)
+    resume_hold: 0.5                    # 끊겼다 돌아오면 이만큼 계속 들어오는지 보고 다시 출발
+    obstacle_z_min: 0.20                # 바닥에서 이 높이 위부터 장애물. 0.14 → 0.20 (2026-12-05: 걸을 때 몸이 4.5cm 낮아져 바닥이 0.12m 로 떠 보여 헛정지)
+    obstacle_z_max: 1.2
+    max_vx: 0.5                         # go2_link drive_guard 제한과 같게 (2026-12-05: 0.5, 0.3, 1.0)
+    max_vy: 0.3
+    max_wz: 1.0
+    use_webrtc: false                   # go2_interfaces 가 없으면 false (일어서기·내장 회피는 리모컨/앱으로 미리)
+    api_standup: 1004                   # Go2 sport API (펌웨어 따라 다르면 바꾸기)
+    api_balance: 1002
+    api_stopmove: 1003
+    api_avoid_switch: 1001              # 내장 장애물 회피 on/off (rt/api/obstacles_avoid/request)
+    disable_builtin_avoid: true
+    auto_next_lap: false                # true 면 한 바퀴 끝나고 바로 다음 바퀴
+    # 순찰 두뇌 (patrol_logic.PatrolParams)
+    p_v_walk: 0.50                      # 직진 m/s (2026-12-05 실물 시험으로 정함)
+    p_v_slow: 0.3                       # 0.3 아래 명령으로는 로봇이 제대로 못 걸음
+    p_v_side: 0.30                      # 옆걸음 (Go2 실제로 되는지 측정)  # 2026-12-05 0.15 는 실물이 안 움직임
+    p_stop_dist: 0.8                    # 앞 0.8m 안이면 정지
+    p_person_stop: 1.0                  # 사람 1m 안이면 정지
+    p_wait_before_avoid: 3.0            # 멈춘 뒤 3초 보고 회피 판단
+    p_approach_speed_trigger: 0.3       # 이 속도 이상 다가오면 '다가오는 차' → 회피 안 하고 대기 + 삑
+    p_avoid_margin: 0.6                 # 장애물 옆을 지날 때 여유
+    p_safety_margin: 0.3                # 마지막 안전막 (어떤 상태든 몸+0.3m 안으로 들어가는 이동 차단)
+    p_plate_approach: 1.8               # 번호판 앞 서는 거리 (차와 거리 두기. plate_range_test 로 1.8m 에서 읽히는지 확인)
+    p_plate_votes: 3
+    p_pass_votes: 2
+    p_read_time: 6.0
+    p_car_timeout: 40.0                 # 한 대에 최대 40초
+    p_side_shift: 0.9                   # 가림 시 옆으로 비켜서는 거리
+    p_skip_known: true                  # 이전 바퀴에 읽은 차는 다시 접근 안 함
+    # ---- 현장에서 imu_check 로 잰 보정값 (imu_check 끝에 나오는 줄을 그대로 붙여 넣기) ----
+    p_odom_scale: 1.25                  # 실제 거리 ÷ odom 거리 (3번 직진 + 줄자). 마커 볼 때마다 자동으로도 고침
+    p_marker_max_dist: 5.0              # 2026-12-05 실측: 정면 5.5 m 까지 96% 이상 인식 (전 3.5)
+    p_marker_plane_yaw: false           # 2026-12-11 실물: 2 m 정면에서 마커 면 각도가 9°~42° 로 뒤집혀 읽힘 → 방향이 6° 틀어져 7.5 m 에 1.7 m 쏠림. 마커로는 위치만 고침
+    p_marker_yaw_dist: 3.0              # 2026-12-11 새 지도: 기둥 마커를 2 m 정면에서 보고 방향까지 고침 (전 2.0)
+    p_pillar_fix: false                 # 2026-12-11: 기둥이 주차선보다 0.9 m 안쪽이라 LiDAR(2.2 m)에 안 잡힘 → 기둥 보정 끔
+    p_w_turn: 1.0                       # 2026-12-11 사용자: 제자리 회전 0.6 → 0.9 rad/s (1초에 약 52도)
+    p_slot_peek: true                   # 2026-12-11 사용자: 칸을 본 뒤 옆 칸을 살짝 더 돌아보고 비어 있으면 건너뜀
+    p_slot_go_back: true                # 2026-12-11 사용자: 회피로 지나친 칸은 뒤로 걸어가 정면에서 다시 봄
+    p_slot_peek_back: false             # 2026-12-11 실물: 빈 칸 ①-5 를 '차 있음'으로 잘못 봄 → 끔 (사용자 요청)
+    p_mark_across: false                # 2026-12-11 사용자(두 번 확인): 맞은편 마커는 안 봄. 11 볼 때 11 만, 14 볼 때 14 만
+    p_mark_dist: true                   # 마커를 볼 때 거리도 맞춰 걷는 줄로 돌아옴 (맞은편 확인 대신)
+    p_mark_with_slot: false             # 2026-12-11 사용자: 3번 칸 보기와 가운데 기둥 마커 보기는 따로 (기둥 앞에서 정면으로 봄)
+    p_yaw_per_m_deg: 0.0                # 걸을 때 1m 당 방향이 휘는 양 (3번 직진, 옆으로 휜 거리로 계산)
+    p_yaw_per_min_deg: 1.9              # 가만히 있어도 방향 값이 도는 양 (1번 가만히). yaw_source: imu 면 0
+    p_turn_scale: 1.0                   # 실제 회전 ÷ 방향값 회전 (4번 한 바퀴 돌기)
+
+dashboard_server:
+  ros__parameters:
+    port: 8080
+    host: 127.0.0.1                     # 이 노트북에서만. 폰으로 보려면 0.0.0.0 (실행 로그에 나오는 ?key= 주소로)
+    cmd_topic: /go2/key_cmd_vel         # 비상정지 때 여기로 0 속도를 직접 보냄
+    cloud_topic: /go2/cloud_near
+    image_topic: /camera/image_raw/compressed
+    battery_topic: ""                   # go2 배터리 토픽이 있으면 (sensor_msgs/BatteryState)
+    min_camera_fps: 3.0
+    min_lidar_hz: 3.0
+    robot_name: Go2-01

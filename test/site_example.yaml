@@ -1,0 +1,24 @@
+# 시험용 예시 주차장 (예전 3D 그림 기준). 실제 현장 값은 config/site.yaml
+frame: aisle
+corners:
+  A: [0.0, 0.0]
+  B: [16.5, 0.0]
+  C: [16.5, 9.0]
+  D: [0.0, 9.0]
+segments:
+  1:
+    plates: true
+    row: {offset: 1.8, depth: 5.2, slot_width: 2.5, start: 0.5, slots: 6, pillar_every: 3}
+  2:
+    plates: true
+    row: {offset: 1.8, depth: 5.2, slot_width: 2.5, start: 0.75, slots: 3, pillar_every: 3}
+  3:
+    plates: true
+    row: {offset: 1.8, depth: 5.2, slot_width: 2.5, start: 8.5, slots: 3, pillar_every: 3}
+  4:
+    plates: false
+    open_margin: 3.0
+pillars: []
+exclude: []
+marker_size: 0.16
+markers: []

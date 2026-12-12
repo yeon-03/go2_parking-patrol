@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+build/
+install/
+log/
+*.db3
+*.bag
+*.log
+*.npy
+.env
+*aes_key*
+registered.json
+origin.yaml

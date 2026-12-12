@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>주차장 순찰 관제</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 관제실 모니터 한 화면. 멀리서도 읽히는 큰 글자, 장식 없음
+   IDEA: 실제 보안·주차단속 콘솔(Genetec Patroller, Verkada Command, BD Orbit) 구조
+         지도 위 적발 표시 + 선택 건 상세(현장 사진·번호판) + 알림함 + 판독 기록
+   PICTURE: 주차 구역 평면도와 로봇 위치
+   COLOUR and TYPE: 중립 회색 바탕, 흰 패널, 파랑 하나 + 상태색 / IBM Plex Sans KR 16px 기준
+   LAYOUT: 상단 상태바 / 지도 | 상세 | 알림함 / 판독 기록 | 오늘 요약 */
+:root{color-scheme:light dark;--bg:light-dark(#e9ecf0,#0e1114);--pan:light-dark(#ffffff,#171b20);--pan2:light-dark(#f4f6f8,#1e232a);--ink:light-dark(#111418,#eef1f4);--mute:light-dark(#545d68,#a3adb8);--line:light-dark(#d3d8de,#2c333c);--blue:light-dark(#1557c9,#6aa6ff);--red:light-dark(#c81e2a,#ff6b72);--redbg:light-dark(#fde8ea,#3d1b1f);--amb:light-dark(#a35200,#f5ad55);--ambbg:light-dark(#fff1dc,#36280f);--grn:light-dark(#157a33,#4fcc74);--grnbg:light-dark(#e5f4ea,#14301e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;padding:12px 20px;background:var(--pan);border-bottom:1px solid var(--line)}
+.brand{font-weight:700;font-size:21px;white-space:nowrap}
+.site{color:var(--mute);font-size:17px;white-space:nowrap}
+.stat{display:flex;flex-wrap:wrap;gap:8px;flex:1}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border:1px solid var(--line);border-radius:8px;background:var(--pan2);font-size:17px;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--grn)}
+.pill.stop{background:var(--redbg);border-color:var(--red);color:var(--red);font-weight:700}
+.ctl{display:flex;flex-wrap:wrap;gap:8px}
+.btn{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:8px;background:var(--pan);font-size:16px;font-weight:500}
+.btn:hover{background:var(--pan2)}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.danger{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+.clock{font-weight:600;font-size:20px;white-space:nowrap}
+@media(max-width:760px){.stat{order:5;flex-basis:100%}}
+</style>
+<style>
+
+main{display:grid;gap:14px;padding:14px;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr) minmax(0,.8fr);grid-template-areas:"map det inbox" "reel reel kpi";max-width:1920px;margin:0 auto}
+@media(max-width:1300px){main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"map inbox" "det det" "reel reel" "kpi kpi"}}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr);grid-template-areas:"inbox" "det" "map" "kpi" "reel"}}
+.pnl{background:var(--pan);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 18px;border-bottom:1px solid var(--line);font-weight:700;font-size:18px}
+.ph small{color:var(--mute);font-weight:400;font-size:14px}
+.mapw{position:relative;flex:1;min-height:420px;background:var(--pan2)}
+.mapw svg{position:absolute;inset:0;width:100%;height:100%}
+.leg{display:flex;flex-wrap:wrap;gap:6px 16px;padding:10px 18px;border-top:1px solid var(--line);color:var(--mute);font-size:14px}
+.leg i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+
+
+.shot{position:relative;background:#111;aspect-ratio:16/9}
+.shot img{width:100%;height:100%;object-fit:cover;display:block}
+.shot .cap{position:absolute;left:10px;bottom:10px;background:rgba(0,0,0,.72);color:#fff;font-size:14px;padding:3px 10px;border-radius:5px}
+.plate{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}
+.plate img{width:200px;height:58px;object-fit:cover;border-radius:4px;border:1px solid var(--line)}
+.plate .txt{font-size:32px;font-weight:700;letter-spacing:.5px;white-space:nowrap}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 18px;padding:14px 18px;margin:0;font-size:17px}
+.kv dt{color:var(--mute);white-space:nowrap}.kv dd{margin:0;font-weight:500}
+.flag{color:var(--red);font-weight:700!important}
+.acts{display:flex;flex-wrap:wrap;gap:8px;padding:12px 18px;border-top:1px solid var(--line);margin-top:auto}
+.st{font-size:14px;font-weight:600;padding:3px 10px;border-radius:5px;white-space:nowrap}
+.st.new{background:var(--redbg);color:var(--red)}.st.ok{background:var(--grnbg);color:var(--grn)}.st.go{background:var(--ambbg);color:var(--amb)}
+
+
+.tabs{display:flex;gap:6px}
+.tab{border:1px solid var(--line);background:var(--pan);border-radius:7px;padding:5px 12px;font-size:15px;font-weight:500;min-height:36px}
+.tab[aria-pressed=true]{background:var(--ink);color:var(--pan);border-color:var(--ink)}
+#alerts{overflow-y:auto}
+.al{display:grid;grid-template-columns:6px 96px minmax(0,1fr);gap:2px 14px;padding:14px 16px 14px 0;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;width:100%}
+.al:hover,.al[aria-current=true]{background:var(--pan2)}
+.al .sev{grid-row:1/5;border-radius:0 4px 4px 0}
+.al img{grid-row:1/5;width:96px;height:64px;object-fit:cover;border-radius:5px;border:1px solid var(--line)}
+.al .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.al b{font-size:18px}
+.al .no{font-size:20px;font-weight:700}
+.al .meta{color:var(--mute);font-size:15px}
+.empty{padding:28px;color:var(--mute);text-align:center;font-size:16px}
+.tlh{padding:12px 18px 4px;font-weight:700;font-size:16px;border-top:1px solid var(--line);margin-top:auto}
+.tl{list-style:none;margin:0;padding:4px 18px 14px}
+.tl li{display:grid;grid-template-columns:78px minmax(0,1fr);gap:10px;padding:5px 0;font-size:15px}
+.tl time{color:var(--mute)}
+
+
+table{width:100%;border-collapse:collapse;font-size:16px}
+th,td{text-align:left;padding:10px 16px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-weight:500;font-size:14px;background:var(--pan2)}
+td.r,th.r{text-align:right}
+.scroll{overflow-x:auto}
+.cp{display:inline-block;padding:2px 10px;border:2px solid #222;border-radius:4px;background:#fff;color:#111;font-weight:700;font-size:16px;letter-spacing:.3px}
+.reel img{width:128px;height:37px;object-fit:cover;border-radius:4px;vertical-align:middle;border:1px solid var(--line)}
+.res{font-weight:700}.res.bad{color:var(--red)}.res.warn{color:var(--amb)}.res.ok{color:var(--grn)}
+.note{color:var(--mute);font-size:13px;padding:8px 16px}
+
+
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:0}
+.kpi{padding:16px 18px;border-bottom:1px solid var(--line)}
+.kpi:nth-child(odd){border-right:1px solid var(--line)}
+.kpi span{display:block;color:var(--mute);font-size:15px}
+.kpi b{font-size:34px;line-height:1.15;font-weight:700}
+.kpi b small{font-size:16px;font-weight:500;color:var(--mute);margin-left:4px}
+.kpi.alert b{color:var(--red)}
+
+</style>
+<style>
+.chk{list-style:none;margin:0;padding:6px 18px 10px}
+.chk li{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:16px}
+.chk li:last-child{border-bottom:0}
+.chk .v{color:var(--mute);font-size:15px;text-align:right}
+.chk i{width:12px;height:12px;border-radius:50%;display:block}
+.demo{display:flex;flex-wrap:wrap;gap:8px;padding:12px 18px;border-top:1px solid var(--line);margin-top:auto}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.why{padding:0 18px 10px;color:var(--red);font-size:14px}
+.noimg{display:flex;align-items:center;justify-content:center;height:100%;color:#aaa;font-size:16px}
+.reel th,.reel td{padding:10px 12px}.reel td.res{white-space:nowrap}
+#bigStop{position:fixed;left:0;right:0;bottom:0;z-index:50;height:72px;border:0;border-top:3px solid #fff;
+  background:var(--red);color:#fff;font:700 26px/1 "IBM Plex Sans KR",sans-serif;box-shadow:0 -4px 18px rgba(0,0,0,.25);cursor:pointer}
+#bigStop small{font-size:16px;font-weight:500;opacity:.9;margin-left:14px}
+#bigStop.on{background:#5b0d0d}
+body{padding-bottom:84px}
+.reg{padding:12px 18px 16px;border-top:1px solid var(--line)}
+.reg h3{margin:0 0 8px;font-size:16px}
+.reg form{display:flex;gap:8px;margin-bottom:10px}
+.reg input{flex:1;min-height:44px;border:1px solid var(--line);border-radius:8px;padding:0 12px;font:inherit;font-size:18px;background:var(--pan);color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:2px solid #222;border-radius:5px;background:#fff;color:#111;font-weight:700;font-size:16px;padding:3px 4px 3px 10px}
+.chip button{border:0;background:none;font-size:18px;line-height:1;padding:0 6px;color:#555}
+.chip.cand{border-style:dashed;border-color:var(--mute);font-weight:500}
+.reg .hint{color:var(--mute);font-size:14px;margin:6px 0}
+.reg .err{color:var(--red);font-size:14px}
+.banner{display:none;padding:8px 20px;background:var(--ambbg);color:var(--amb);font-weight:600;font-size:15px}
+</style>
+<div class="banner" id="banner"></div>
+<button id="bigStop" aria-label="비상정지">■ 비상정지<small>스페이스바 · Esc</small></button>
+<header class="bar">
+  <span class="brand">주차장 순찰 관제</span>
+  <span class="site" id="site">지하 주차장 · 출발점 A</span>
+  <div class="stat" id="stat"></div>
+  <div class="ctl">
+    <button class="btn pri" id="bStart">순찰 시작</button>
+    <button class="btn" id="bPause">일시정지</button>
+    <button class="btn" id="bHome">출발점 복귀</button>
+    <button class="btn danger" id="bStop">비상정지</button>
+  </div>
+  <span class="clock num" id="clock"></span>
+</header>
+<style>
+main{grid-template-areas:"map det inbox" "reel chk kpi"!important;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr) minmax(0,.85fr)!important}
+@media(max-width:1300px){main{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;grid-template-areas:"map inbox" "det chk" "reel reel" "kpi kpi"!important}}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"inbox" "det" "map" "chk" "kpi" "reel"!important}}
+</style>
+<main>
+<section class="pnl" style="grid-area:map" aria-label="순찰 지도">
+  <div class="ph">순찰 지도 <small>출발점 A 기준 · 반시계</small></div>
+  <div class="mapw"><svg id="map" role="img" aria-label="주차 구역 평면도"></svg></div>
+  <div class="leg">
+    <span><i style="background:var(--pan);border:1.5px solid var(--mute)"></i>판독 완료</span>
+    <span><i style="border:1.5px dashed var(--mute)"></i>미판독</span>
+    <span><i style="background:var(--red)"></i>통로 주차</span>
+    <span><i style="background:var(--amb)"></i>차 앞 물체</span>
+    <span><i style="background:var(--blue)"></i>로봇 · 경로</span>
+  </div>
+</section>
+<section class="pnl" style="grid-area:det" aria-label="선택한 알림 상세">
+  <div class="ph"><span id="dTitle">상세</span><span id="dState"></span></div>
+  <div class="shot" id="dShot"><img id="dImg" alt=""><span class="cap num" id="dCap"></span></div>
+  <div class="plate"><span class="txt num" id="dNo">—</span></div>
+  <dl class="kv num" id="dKv"></dl>
+  <div class="acts"><button class="btn pri" data-a="ack">확인 처리</button><button class="btn" data-a="dispatch">현장 출동 요청</button><button class="btn" data-a="false">오탐</button></div>
+</section>
+<section class="pnl" style="grid-area:inbox" aria-label="알림함">
+  <div class="ph">알림함 <div class="tabs"><button class="tab" data-f="open" aria-pressed="true">미확인</button><button class="tab" data-f="all" aria-pressed="false">전체</button></div></div>
+  <div id="alerts"></div>
+  <div class="tlh">처리 기록</div>
+  <ol class="tl num" id="dTl"></ol>
+</section>
+<section class="pnl" style="grid-area:reel" aria-label="판독 기록">
+  <div class="ph">판독 기록 <small>최근 순 · 여러 장 투표 결과</small></div>
+  <div class="scroll"><table class="reel num">
+    <thead><tr><th>시각</th><th>바퀴</th><th>구간</th><th>판독</th><th>방법</th><th>결과</th></tr></thead>
+    <tbody id="reel"></tbody>
+  </table></div>
+  <div class="note" id="reelNote"></div>
+</section>
+<section class="pnl" style="grid-area:chk" aria-label="시작 전 점검">
+  <div class="ph">시작 전 점검 <small id="ckSum"></small></div>
+  <ul class="chk num" id="chk"></ul>
+  <div class="why" id="why"></div>
+  <div class="demo">
+    <button class="btn" data-c="test_sound">스피커 테스트</button>
+    <button class="btn" data-c="set_origin">여기를 출발점으로</button>
+    <button class="btn" data-c="skip30">시연: 30분 경과</button>
+    <button class="btn" data-c="reset">기록 초기화</button>
+  </div>
+</section>
+<section class="pnl" style="grid-area:kpi" aria-label="오늘 요약">
+  <div class="ph">요약 <small id="kSince"></small></div>
+  <div class="kpis num">
+    <div class="kpi"><span>순찰</span><b id="kLaps">0<small>바퀴</small></b></div>
+    <div class="kpi"><span>번호판 판독</span><b id="kRead">0<small>/ 0대</small></b></div>
+    <div class="kpi alert"><span>미확인 알림</span><b id="kOpen">0<small>건</small></b></div>
+    <div class="kpi"><span>한 바퀴 평균</span><b id="kAvg">—</b></div>
+  </div>
+  <div class="reg">
+    <h3 id="regH">등록 차량</h3>
+    <form id="regF"><input id="regIn" placeholder="번호판 입력 (예: 12가3456)" autocomplete="off" aria-label="등록할 번호판"><button class="btn pri">등록</button></form>
+    <div class="err" id="regErr"></div>
+    <div class="chips" id="regList"></div>
+    <div class="hint" id="candH">읽은 번호에서 바로 등록</div>
+    <div class="chips" id="candList"></div>
+    <button class="btn" id="regClear">등록 전체 삭제</button>
+  </div>
+</section>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const DEMO = new URLSearchParams(location.search).has('demo');
+const KEY = new URLSearchParams(location.search).get('key') || '';
+const SITE_DEMO = {"corners":{"A":[0.0,0.0],"B":[16.5,0.0],"C":[16.5,9.0],"D":[0.0,9.0]},"aisle":[[-3.0,-1.8],[18.3,-1.8],[18.3,10.8],[-3.0,10.8]],"segments":[{"name":"①","p0":[0.0,0.0],"p1":[16.5,0.0],"plates":true,"slots":[{"id":"①-1","polygon":[[0.5,-1.8],[3.0,-1.8],[3.0,-7.0],[0.5,-7.0]]},{"id":"①-2","polygon":[[3.0,-1.8],[5.5,-1.8],[5.5,-7.0],[3.0,-7.0]]},{"id":"①-3","polygon":[[5.5,-1.8],[8.0,-1.8],[8.0,-7.0],[5.5,-7.0]]},{"id":"①-4","polygon":[[8.0,-1.8],[10.5,-1.8],[10.5,-7.0],[8.0,-7.0]]},{"id":"①-5","polygon":[[10.5,-1.8],[13.0,-1.8],[13.0,-7.0],[10.5,-7.0]]},{"id":"①-6","polygon":[[13.0,-1.8],[15.5,-1.8],[15.5,-7.0],[13.0,-7.0]]}]},{"name":"②","p0":[16.5,0.0],"p1":[16.5,9.0],"plates":true,"slots":[{"id":"②-1","polygon":[[18.3,0.75],[18.3,3.25],[23.5,3.25],[23.5,0.75]]},{"id":"②-2","polygon":[[18.3,3.25],[18.3,5.75],[23.5,5.75],[23.5,3.25]]},{"id":"②-3","polygon":[[18.3,5.75],[18.3,8.25],[23.5,8.25],[23.5,5.75]]}]},{"name":"③","p0":[16.5,9.0],"p1":[0.0,9.0],"plates":true,"slots":[{"id":"③-1","polygon":[[8.0,10.8],[5.5,10.8],[5.5,16.0],[8.0,16.0]]},{"id":"③-2","polygon":[[5.5,10.8],[3.0,10.8],[3.0,16.0],[5.5,16.0]]},{"id":"③-3","polygon":[[3.0,10.8],[0.5,10.8],[0.5,16.0],[3.0,16.0]]}]},{"name":"④","p0":[0.0,9.0],"p1":[0.0,0.0],"plates":false,"slots":[]}],"pillars":[{"center":[0.5,-2.15],"size":0.7},{"center":[8.0,-2.15],"size":0.7},{"center":[15.5,-2.15],"size":0.7},{"center":[18.65,0.75],"size":0.7},{"center":[18.65,8.25],"size":0.7},{"center":[8.0,11.15],"size":0.7},{"center":[0.5,11.15],"size":0.7}]};
+const sevC = {red:'var(--red)', amb:'var(--amb)', blu:'var(--blue)'};
+const stTxt = {new:['미확인','new'], ok:['확인됨','ok'], go:['출동 요청','go'], fp:['오탐','ok'], done:['해소','ok']};
+const STATE_KO = {IDLE:'대기', DONE:'한 바퀴 끝', WALK:'순찰 중', CORNER:'회전', END_TURN:'도착', STOP_WAIT:'정지',
+  AVOID_SHIFT:'회피', AVOID_PASS:'회피', AVOID_RETURN:'회피', CAR_TURN:'번호판 확인', CAR_APPROACH:'번호판 확인',
+  CAR_READ:'번호판 읽는 중', CAR_BLOCK_STOP:'번호판 가림', CAR_SIDE:'번호판 가림', CAR_SIDE_TURN:'번호판 가림', CAR_BACK:'복귀', CAR_TURN_BACK:'복귀'};
+let S = null, filter = 'open', sel = null, failN = 0;
+
+function demoState() {
+  const t = Date.now() / 1000, k = (t / 3) % 1;
+  return {now:t, robot_name:'Go2-01', site:SITE_DEMO, robot:[16.5, 2 + 5 * k, Math.PI / 2],
+    patrol:{state:'WALK', reason:'구간 ② 순찰 중', lap:2, seg:'②', ready:true, paused:false, estop:false},
+    can_start:true,
+    checks:[{name:'카메라',val:'14.8 fps',ok:true},{name:'LiDAR',val:'9.7 Hz',ok:true},{name:'순찰 노드',val:'연결',ok:true},
+            {name:'위치(출발점 기준)',val:'정상',ok:true},{name:'배터리',val:'76%',ok:true},{name:'스피커',val:'확인됨',ok:true}],
+    seen:[['12가3456',1.75],['45나7812',6.75],['231더5604',9.25],['',11.75,1],['58마3317',14.25]].map(([p,x,f])=>({x, y:-1.9, plate:p, zone:'slot', front:!!f}))
+      .concat([['109버2245',2],['33사8801',4.5],['71아6623',7]].map(([p,y])=>({x:18.4,y,plate:p,zone:'slot'})))
+      .concat([['82자4410',6.75],['154호7735',4.25],['26거9081',1.75]].map(([p,x])=>({x,y:10.9,plate:p,zone:'slot'})))
+      .concat([{x:10.5, y:9, plate:'38더7720', zone:'aisle', aisle:true}]),
+    alerts:[
+      {id:'d1', kind:'ILLEGAL', sev:'red', title:'불법주차 확정', plate:'38더7720', x:10.5, y:9, t:'14:33:12', st:'new', lap:2, seg:'③', minutes:32, gap:2.4, grade:'BLOCKED',
+       msg:'[확정] 38더7720 32분째 통로 점유 -> 불법주차', image:'', log:[['14:00:58','1바퀴 · 통로에서 발견, 기록'],['14:33:12','2바퀴 · 같은 차 → 확정']]},
+      {id:'d2', kind:'FRONT', sev:'amb', title:'차 앞 물체 방치', plate:'', x:11.75, y:-1.4, t:'14:31:20', st:'new', lap:2, seg:'①',
+       msg:'[차 앞 물체] 주차 차량 앞에 물체 2회차 연속', image:'', log:[['14:03:47','1바퀴 · 번호판 가림'],['14:31:20','2바퀴 · 같은 자리 → 방치']]},
+      {id:'d4', kind:'UNREGISTERED', sev:'amb', title:'미등록 차량', plate:'58마3317', x:14.25, y:-1.9, t:'14:31:58', st:'new', lap:2, seg:'①',
+       msg:'58마3317 — 등록 목록에 없음', image:'', log:[['14:31:58','정면에서 4장 같은 번호 → 등록 목록에 없음']]},
+      {id:'d3', kind:'PLATE_BLOCKED', sev:'amb', title:'번호판 가림', plate:'', x:11.75, y:-1.9, t:'14:03:47', st:'ok', lap:1, seg:'①',
+       msg:'비켜서 재시도도 실패', image:'', log:[['14:03:47','비스듬히 재시도 실패 → 알림']]}],
+    reads:[{t:'14:32:40',lap:2,seg:'②',plate:'33사8801',how:'face',res:'ok',reg:'registered'},{t:'14:31:58',lap:2,seg:'①',plate:'58마3317',how:'face',res:'ok',reg:'unregistered'},
+           {t:'14:31:20',lap:2,seg:'①',plate:'',res:'blocked'},{t:'14:30:35',lap:2,seg:'①',plate:'45나7818',how:'pass',res:'ok',reg:'check',reg_match:'45나7812'},
+           {t:'14:30:12',lap:2,seg:'①',plate:'12가3456',how:'pass',res:'ok',reg:'registered'}],
+    kpi:{laps:1, cars:11, read:10, open:3, lap_avg:332, skip_min:0},
+    registry:{plates:['33사8801','45나7812','12가3456'], error:''}, candidates:['231더5604','58마3317','71아6623']};
+}
+
+const Y = y => -y;
+function bounds(site) {
+  const P = [...site.aisle, ...site.segments.flatMap(s => s.slots.flatMap(z => z.polygon))];
+  const xs = P.map(p => p[0]), ys = P.map(p => Y(p[1]));
+  const x0 = Math.min(...xs) - 1, x1 = Math.max(...xs) + 1, y0 = Math.min(...ys) - 1, y1 = Math.max(...ys) + 1;
+  return `${x0} ${y0} ${x1 - x0} ${y1 - y0}`;
+}
+const pts = poly => poly.map(p => `${p[0]},${Y(p[1])}`).join(' ');
+const cen = poly => [poly.reduce((a, p) => a + p[0], 0) / poly.length, poly.reduce((a, p) => a + p[1], 0) / poly.length];
+
+function drawMap() {
+  const site = S.site; if (!site) { $('map').innerHTML = ''; return; }
+  $('map').setAttribute('viewBox', bounds(site));
+  const s = [], slots = site.segments.flatMap(g => g.slots);
+  const filled = new Map();
+  (S.seen || []).filter(c => c.zone === 'slot').forEach(c => {
+    let best = null, bd = 3.4;
+    slots.forEach(z => { const [cx, cy] = cen(z.polygon), d = Math.hypot(cx - c.x, cy - c.y); if (d < bd) { bd = d; best = z; } });
+    if (best) filled.set(best.id, c);
+  });
+  const SL = S.slots || {}, useSL = S.slots !== undefined;      // 칸마다 돌아본 결과가 있으면 그것만 씀 (추정 위치로 칸을 고르면 옆 칸에 찍힘)
+  slots.forEach(z => {
+    const [cx, cy] = cen(z.polygon);
+    if (useSL) {
+      const r = SL[z.id], xs = z.polygon.map(p => p[0]), w = Math.max(...xs) - Math.min(...xs), rot = w > 3 ? '' : ` transform="rotate(-90 ${cx} ${Y(cy)})"`;
+      const unreg = r && r.st === 'read' && r.reg === 'unregistered';
+      const st = !r ? 'fill="none" stroke="var(--line)" stroke-width=".07"' : r.st === 'empty' ? 'fill="none" stroke="var(--line)" stroke-width=".07" stroke-dasharray=".25 .2"'
+        : unreg ? 'fill="var(--ambbg)" stroke="var(--amb)" stroke-width=".14"' : r.st === 'read' ? 'fill="var(--pan)" stroke="var(--mute)" stroke-width=".1"' : 'fill="none" stroke="var(--mute)" stroke-width=".1" stroke-dasharray=".35 .22"';
+      s.push(`<polygon points="${pts(z.polygon)}" ${st}/>`);
+      if (r) {
+        const t = r.st === 'read' ? r.plate : r.st === 'unread' ? '미판독' : '비어 있음';
+        s.push(`<text x="${cx}" y="${Y(cy) + .22}" font-size="${r.st === 'empty' ? .4 : .5}" font-weight="${r.st === 'empty' ? 400 : 600}" text-anchor="middle" fill="var(--${r.st === 'empty' ? 'mute' : 'ink'})"${rot}>${esc(t)}</text>`);
+        if (r.st === 'read' && r.reg) s.push(`<text x="${cx + (rot ? .62 : 0)}" y="${Y(cy) + (rot ? .22 : .85)}" font-size=".36" text-anchor="middle" fill="var(--${unreg ? 'amb' : 'mute'})"${rot ? ` transform="rotate(-90 ${cx + .62} ${Y(cy)})"` : ''}>${unreg ? '미등록' : r.reg === 'registered' ? '등록' : '확인 필요'}</text>`);
+      }
+      return;
+    }
+    const c = filled.get(z.id);
+    const st = !c ? 'fill="none" stroke="var(--line)" stroke-width=".07"' : c.front ? 'fill="var(--ambbg)" stroke="var(--amb)" stroke-width=".14"'
+      : c.plate ? 'fill="var(--pan)" stroke="var(--mute)" stroke-width=".08"' : 'fill="none" stroke="var(--mute)" stroke-width=".08" stroke-dasharray=".35 .22"';
+    s.push(`<polygon points="${pts(z.polygon)}" ${st}/>`);
+    if (c) {
+      const xs = z.polygon.map(p => p[0]), w = Math.max(...xs) - Math.min(...xs), rot = w > 3 ? '' : ` transform="rotate(-90 ${cx} ${Y(cy)})"`;
+      s.push(`<text x="${cx}" y="${Y(cy) + .22}" font-size=".5" font-weight="600" text-anchor="middle" fill="var(--ink)"${rot}>${esc(c.plate || '미판독')}</text>`);
+    }
+  });
+  site.pillars.forEach(p => s.push(`<rect x="${p.center[0] - p.size / 2}" y="${Y(p.center[1]) - p.size / 2}" width="${p.size}" height="${p.size}" fill="var(--mute)" opacity=".5"/>`));
+  const C = site.corners, path = ['A', 'B', 'C', 'D', 'A'].map(k => `${C[k][0]},${Y(C[k][1])}`).join(' ');
+  s.push(`<polyline points="${path}" fill="none" stroke="var(--blue)" stroke-width=".11" stroke-dasharray=".5 .32" opacity=".85"/>`);
+  ['A', 'B', 'C', 'D'].forEach(k => s.push(`<circle cx="${C[k][0]}" cy="${Y(C[k][1])}" r=".5" fill="var(--pan)" stroke="var(--blue)" stroke-width=".09"/><text x="${C[k][0]}" y="${Y(C[k][1]) + .2}" font-size=".56" font-weight="700" text-anchor="middle" fill="var(--blue)">${k}</text>`));
+  (S.seen || []).filter(c => c.aisle || c.zone === 'aisle').forEach(c => s.push(`<rect x="${c.x - 1}" y="${Y(c.y) - 1}" width="2" height="2" rx=".3" fill="var(--redbg)" stroke="var(--red)" stroke-width=".16"/><text x="${c.x}" y="${Y(c.y) - 1.3}" font-size=".6" text-anchor="middle" fill="var(--red)" font-weight="700">${esc(c.plate || '미판독')}</text>`));
+  const a = S.alerts.find(x => x.id === sel);
+  if (a && (a.x || a.y)) s.push(`<circle cx="${a.x}" cy="${Y(a.y)}" r="2.6" fill="none" stroke="${sevC[a.sev]}" stroke-width=".12" stroke-dasharray=".55 .32"/>`);
+  if (S.robot) {
+    const [x, y, th] = S.robot, deg = -th * 180 / Math.PI;
+    s.push(`<g transform="translate(${x} ${Y(y)}) rotate(${deg})"><circle r=".85" fill="var(--blue)" opacity=".16"/><path d="M.62 0 L-.38 -.42 L-.16 0 L-.38 .42Z" fill="var(--blue)"/></g><text x="${x + 1}" y="${Y(y) - .9}" font-size=".6" fill="var(--blue)" font-weight="700">${esc(S.robot_name)}</text>`);
+  }
+  $('map').innerHTML = s.join('');
+}
+
+function drawBar() {
+  const p = S.patrol || {}, st = p.estop ? '<span class="pill stop">비상정지됨</span>'
+    : `<span class="pill"><span class="dot" style="background:${p.paused || !p.state || p.state === 'IDLE' || p.state === 'DONE' ? 'var(--amb)' : 'var(--grn)'}"></span>${esc(S.robot_name)} ${esc(p.paused ? '일시정지' : (STATE_KO[p.state] || '연결 대기'))}</span>`;
+  $('stat').innerHTML = st + (p.plates === false ? '<span class="pill">순찰만 (번호판 끔)</span>' : '') + (p.lap ? `<span class="pill num">${p.lap}바퀴 · 구간 ${esc(p.seg)}</span>` : '') + (p.reason ? `<span class="pill">${esc(p.reason)}</span>` : '');
+  const idle = !p.state || p.state === 'IDLE' || p.state === 'DONE';
+  $('bStart').disabled = !idle || !S.can_start || p.estop; $('bStart').title = S.can_start ? '' : '점검 항목 확인';
+  $('bPause').textContent = p.paused ? '순찰 재개' : '일시정지'; $('bPause').disabled = idle || p.estop;
+  $('bHome').disabled = idle || p.estop;
+  $('bStop').textContent = p.estop ? '정지 해제' : '비상정지';
+  $('bigStop').classList.toggle('on', !!p.estop); $('bigStop').innerHTML = p.estop ? '■ 정지됨<small>해제는 위쪽 \'정지 해제\' 버튼</small>' : '■ 비상정지<small>스페이스바 · Esc</small>';
+  $('banner').style.display = DEMO || failN > 2 ? 'block' : 'none';
+  $('banner').textContent = DEMO ? '예시 데이터 화면 (로봇 연결 없음)' : '서버 응답 없음 — 노트북의 dashboard_server 확인';
+}
+function drawChecks() {
+  $('chk').innerHTML = S.checks.map(c => `<li><i style="background:${!c.ok ? 'var(--red)' : c.warn ? 'var(--amb)' : 'var(--grn)'}"></i><span>${esc(c.name)}</span><span class="v">${esc(c.val)}</span></li>`).join('');
+  const bad = S.checks.filter(c => !c.ok);
+  $('ckSum').textContent = bad.length ? `빨강 ${bad.length}개` : '모두 정상';
+  $('why').textContent = bad.length ? '빨간 항목이 있어 순찰 시작이 잠겨 있어요' : '';
+}
+function drawAlerts() {
+  const list = S.alerts.filter(a => filter === 'all' || a.st === 'new');
+  if (!sel || !S.alerts.find(a => a.id === sel)) sel = (list[0] || S.alerts[0] || {}).id;
+  $('alerts').innerHTML = list.length ? list.map(a => `<button class="al" data-id="${a.id}" ${a.id === sel ? 'aria-current="true"' : ''} style="grid-template-columns:6px minmax(0,1fr)">
+    <span class="sev" style="background:${sevC[a.sev]}"></span>
+    <span class="row"><b>${esc(a.title)}</b><span class="st ${stTxt[a.st][1]}">${stTxt[a.st][0]}</span></span>
+    <span class="no num">${esc(a.plate || (['ILLEGAL','ILLEGAL_NEW','FRONT'].includes(a.kind) ? '번호판 미판독' : ''))}</span><span class="meta num">${a.seg ? '구간 ' + esc(a.seg) + ' · ' : ''}${esc(a.t)}</span></button>`).join('') : '<div class="empty">미확인 알림이 없어요</div>';
+}
+function drawDetail() {
+  const a = S.alerts.find(x => x.id === sel);
+  if (!a) { $('dTitle').textContent = '상세'; $('dState').innerHTML = ''; $('dNo').textContent = '—'; $('dKv').innerHTML = ''; $('dTl').innerHTML = '';
+    $('dShot').style.display = 'none'; return; }
+  $('dTitle').textContent = a.title; $('dState').innerHTML = `<span class="st ${stTxt[a.st][1]}">${stTxt[a.st][0]}</span>`;
+  $('dShot').style.display = a.image ? 'block' : 'none'; if (a.image && $('dImg').getAttribute('src') !== a.image) $('dImg').src = a.image;
+  $('dCap').textContent = a.image ? `${S.robot_name} 전방 카메라 · ${a.t}` : '사진 없음';
+  $('dNo').textContent = a.plate || (a.kind === 'PLATE_BLOCKED' || a.kind === 'FRONT' ? '가려져 판독 못 함' : '—');
+  const kv = [['위치', `${a.seg ? '구간 ' + a.seg + ' · ' : ''}(${(+a.x).toFixed(1)}, ${(+a.y).toFixed(1)}) m`], ['내용', a.msg]];
+  if (a.minutes != null) kv.push(['점유 시간', `${Math.round(a.minutes)}분`]);
+  if (a.gap != null) kv.push(['남은 통로 폭', `${(+a.gap).toFixed(1)}m${a.grade === 'BLOCKED' ? ' · 차 통행 불가' : a.grade === 'NO_FIRE' ? ' · 소방차 통과 불가' : ''}`, a.grade && a.grade !== 'OK']);
+  if (a.lap) kv.push(['바퀴', `${a.lap}바퀴째`]);
+  $('dKv').innerHTML = kv.map(([k, v, f]) => `<dt>${esc(k)}</dt><dd class="${f ? 'flag' : ''}">${esc(v)}</dd>`).join('');
+  $('dTl').innerHTML = (a.log || []).map(([t, v]) => `<li><time>${esc(t)}</time><span>${esc(v)}</span></li>`).join('');
+}
+function drawReel() {
+  const R = {ok:['정상 주차','ok'], blocked:['차 앞 물체 · 가림','warn'], fail:['판독 실패','warn']};
+  const REG = {registered:['등록 차량','ok'], unregistered:['미등록','bad'], check:['확인 필요','warn']};
+  $('reel').innerHTML = S.reads.length ? S.reads.map(r => { const [t, k] = r.reg && REG[r.reg] ? REG[r.reg] : R[r.res];
+    return `<tr><td>${esc(r.t)}</td><td>${esc(r.lap)}</td><td>${esc(r.seg)}</td>
+    <td>${r.plate ? `<span class="cp">${esc(r.plate)}</span>` : '<b>판독 불가</b>'}</td><td>${r.how === 'face' ? '정면 접근' : r.how === 'pass' ? '지나가며' : '—'}${r.votes ? ` · ${r.votes}장` : ''}</td>
+    <td class="res ${k}">${esc(t)}${r.reg === 'check' && r.reg_match ? ` <small>(${esc(r.reg_match)}?)</small>` : ''}</td></tr>`; }).join('') : '<tr><td colspan="6" class="empty">아직 판독 기록이 없어요</td></tr>';
+  $('reelNote').textContent = DEMO ? '예시 데이터' : '';
+}
+function drawKpi() {
+  const k = S.kpi;
+  $('kLaps').innerHTML = `${k.laps}<small>바퀴</small>`; $('kRead').innerHTML = `${k.read}<small>/ ${k.cars}대</small>`;
+  $('kOpen').innerHTML = `${k.open}<small>건</small>`;
+  $('kAvg').innerHTML = k.lap_avg ? `${Math.floor(k.lap_avg / 60)}:${String(k.lap_avg % 60).padStart(2, '0')}<small>분</small>` : '—';
+  $('kSince').textContent = k.skip_min ? `시연 시계 +${k.skip_min}분` : '';
+}
+function drawReg() {
+  const R = S.registry || {plates:[]}, plates = R.plates || [], cand = S.candidates || [];
+  $('regH').textContent = `등록 차량 ${plates.length}대` + (plates.length ? '' : ' — 비어 있으면 등록 확인을 안 함');
+  $('regList').innerHTML = plates.map(p => `<span class="chip">${esc(p)}<button data-del="${esc(p)}" aria-label="${esc(p)} 삭제">×</button></span>`).join('');
+  $('candList').innerHTML = cand.map(p => `<span class="chip cand">${esc(p)}<button data-add="${esc(p)}" aria-label="${esc(p)} 등록">+</button></span>`).join('');
+  $('candH').style.display = cand.length ? 'block' : 'none';
+  $('regErr').textContent = R.error || '';
+}
+function render() { drawBar(); drawReg(); drawChecks(); drawAlerts(); drawDetail(); drawMap(); drawReel(); drawKpi(); }
+
+async function poll() {
+  if (DEMO) { const keep = S && {a:S.alerts, r:S.registry, c:S.candidates}; S = demoState(); if (keep) { S.alerts = keep.a; S.registry = keep.r; S.candidates = keep.c; } render(); return; }
+  try { const r = await fetch('/api/state', {cache:'no-store'}); S = await r.json(); failN = 0; }
+  catch (e) { failN++; if (!S) S = {...demoState(), alerts:[], reads:[], seen:[], robot:null, patrol:{}, checks:[{name:'서버',val:'응답 없음',ok:false}], can_start:false, kpi:{laps:0,cars:0,read:0,open:0}}; }
+  render();
+}
+async function cmd(c, extra) {
+  if (DEMO) {
+    const R = S.registry, v = ((extra || {}).plate || '').replace(/\s/g, '');
+    if (c === 'reg_add' && v && !R.plates.includes(v)) { R.plates.push(v); S.candidates = S.candidates.filter(p => p !== v); }
+    if (c === 'reg_remove') R.plates = R.plates.filter(p => p !== v);
+    if (c === 'reg_clear') R.plates = [];
+    if (c.startsWith('reg_')) { render(); return; }
+    const a = S.alerts.find(x => x.id === (extra || {}).id);
+    if (a) { a.st = {ack:'ok', dispatch:'go', false:'fp'}[c]; render(); }
+    return;
+  }
+  const r = await fetch('/api/cmd', {method:'POST', headers:{'Content-Type':'application/json', 'X-Key': KEY}, body:JSON.stringify({cmd:c, ...extra})});
+  const d = await r.json().catch(() => ({}));
+  if (!d.ok && d.error) alert(d.error);
+  poll();
+}
+$('bStart').addEventListener('click', () => cmd('start'));
+$('regF').addEventListener('submit', e => { e.preventDefault(); const v = $('regIn').value.trim(); if (v) { cmd('reg_add', {plate:v}); $('regIn').value = ''; } });
+$('regList').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (b) cmd('reg_remove', {plate:b.dataset.del}); });
+$('candList').addEventListener('click', e => { const b = e.target.closest('[data-add]'); if (b) cmd('reg_add', {plate:b.dataset.add}); });
+$('regClear').addEventListener('click', () => { if (confirm('등록 차량을 모두 지울까요?')) cmd('reg_clear'); });
+$('bPause').addEventListener('click', () => cmd(S.patrol.paused ? 'resume' : 'pause'));
+$('bHome').addEventListener('click', () => cmd('home'));
+$('bStop').addEventListener('click', () => cmd(S.patrol.estop ? 'clear_estop' : 'estop'));
+// 비상정지: 큰 빨간 버튼 / 스페이스바·Esc — 확인창 없이 바로 (해제는 위쪽 '정지 해제' 버튼으로만)
+const ESTOP = () => cmd('estop');
+$('bigStop').addEventListener('click', ESTOP);
+document.addEventListener('keydown', e => {
+  const typing = e.target.tagName === 'INPUT';
+  if (!e.repeat && (e.key === 'Escape' || (e.code === 'Space' && !typing))) { e.preventDefault(); if (typing) e.target.blur(); ESTOP(); }
+});
+document.querySelectorAll('[data-c]').forEach(b => b.addEventListener('click', () => {
+  if (b.dataset.c === 'reset' && !confirm('판정 기록을 모두 지우고 1회차부터 시작할까요?')) return;
+  if (b.dataset.c === 'set_origin' && !confirm('지금 로봇 위치를 출발점 A 로 다시 잡을까요?')) return;
+  cmd(b.dataset.c);
+}));
+document.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', () => sel && cmd(b.dataset.a, {id:sel})));
+$('alerts').addEventListener('click', e => { const b = e.target.closest('.al'); if (b) { sel = b.dataset.id; render(); } });
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => { filter = t.dataset.f; document.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-pressed', x === t)); drawAlerts(); }));
+setInterval(() => { $('clock').textContent = new Date().toTimeString().slice(0, 8); }, 1000);
+poll(); setInterval(poll, 1000);
+}
+</script>
+</body>
+</html>

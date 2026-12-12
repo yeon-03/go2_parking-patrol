@@ -1,0 +1,65 @@
+corners:
+  A:
+  - 0.0
+  - 0.0
+  B:
+  - 14.6
+  - 0.0
+  C:
+  - 14.6
+  - 1.5
+  D:
+  - 0.0
+  - 1.5
+exclude: []
+frame: aisle
+marker_size: 0.145
+markers:
+- id: 11
+  x: 15.6
+  y: 0.0
+  yaw: 180.0
+  z: 0.2
+- id: 12
+  x: 14.6
+  y: 2.5
+  yaw: -90.0
+  z: 0.2
+- id: 13
+  x: -1.0
+  y: 1.5
+  yaw: 0.0
+  z: 0.2
+- id: 10
+  x: 0.0
+  y: -1.0
+  yaw: 90.0
+  z: 0.2
+pillars: []
+segments:
+  1:
+    plates: true
+    row:
+      depth: 5.2
+      offset: 2.2
+      pillar_every: 3
+      pillar_size: 0.6
+      slot_width: 2.21
+      slots: 6
+      start: 0.67
+  2:
+    open_margin: 3.0
+    plates: false
+  3:
+    plates: true
+    row:
+      depth: 5.2
+      offset: 2.4
+      pillar_every: 3
+      pillar_size: 0.6
+      slot_width: 2.21
+      slots: 6
+      start: 0.78
+  4:
+    open_margin: 3.0
+    plates: false

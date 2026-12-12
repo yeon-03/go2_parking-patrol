@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4.0 -9.9 18.8 18.3" width="752" height="732" font-family="sans-serif"><rect x="-4.0" y="-9.9" width="18.8" height="18.3" fill="#f4f6f8"/>
+<polygon points="-3.00,2.20 13.80,2.20 13.80,-3.70 -3.00,-3.70" fill="#e3ecf8" stroke="#9db" stroke-width=".05"/>
+<polygon points="0.67,2.20 2.88,2.20 2.88,7.40 0.67,7.40" fill="#fff" stroke="#555" stroke-width=".06"/><text x="1.77" y="4.80" font-size=".5" text-anchor="middle">①-1</text>
+<polygon points="2.88,2.20 5.09,2.20 5.09,7.40 2.88,7.40" fill="#fff" stroke="#555" stroke-width=".06"/><text x="3.98" y="4.80" font-size=".5" text-anchor="middle">①-2</text>
+<polygon points="5.09,2.20 7.30,2.20 7.30,7.40 5.09,7.40" fill="#fff" stroke="#555" stroke-width=".06"/><text x="6.20" y="4.80" font-size=".5" text-anchor="middle">①-3</text>
+<polygon points="7.30,2.20 9.51,2.20 9.51,7.40 7.30,7.40" fill="#fff" stroke="#555" stroke-width=".06"/><text x="8.40" y="4.80" font-size=".5" text-anchor="middle">①-4</text>
+<polygon points="7.28,-3.70 5.07,-3.70 5.07,-8.90 7.28,-8.90" fill="#fff" stroke="#555" stroke-width=".06"/><text x="6.18" y="-6.30" font-size=".5" text-anchor="middle">③-1</text>
+<polygon points="5.07,-3.70 2.86,-3.70 2.86,-8.90 5.07,-8.90" fill="#fff" stroke="#555" stroke-width=".06"/><text x="3.97" y="-6.30" font-size=".5" text-anchor="middle">③-2</text>
+<polygon points="2.86,-3.70 0.65,-3.70 0.65,-8.90 2.86,-8.90" fill="#fff" stroke="#555" stroke-width=".06"/><text x="1.76" y="-6.30" font-size=".5" text-anchor="middle">③-3</text>
+<polygon points="0.37,2.80 0.97,2.80 0.97,2.20 0.37,2.20" fill="#777"/>
+<polygon points="7.00,2.80 7.60,2.80 7.60,2.20 7.00,2.20" fill="#777"/>
+<polygon points="6.98,-3.70 7.58,-3.70 7.58,-4.30 6.98,-4.30" fill="#777"/>
+<polygon points="0.35,-3.70 0.95,-3.70 0.95,-4.30 0.35,-4.30" fill="#777"/>
+<polyline points="0.00,-0.00 10.80,-0.00 10.80,-1.50 0.00,-1.50 0.00,-0.00" fill="none" stroke="#1a5fd0" stroke-width=".08" stroke-dasharray=".4 .25"/>
+<circle cx="0.0" cy="-0.0" r=".4" fill="#fff" stroke="#1a5fd0" stroke-width=".08"/><text x="0.0" y="0.18" font-size=".45" text-anchor="middle" fill="#1a5fd0">A</text>
+<circle cx="10.8" cy="-0.0" r=".4" fill="#fff" stroke="#1a5fd0" stroke-width=".08"/><text x="10.8" y="0.18" font-size=".45" text-anchor="middle" fill="#1a5fd0">B</text>
+<circle cx="10.8" cy="-1.5" r=".4" fill="#fff" stroke="#1a5fd0" stroke-width=".08"/><text x="10.8" y="-1.32" font-size=".45" text-anchor="middle" fill="#1a5fd0">C</text>
+<circle cx="0.0" cy="-1.5" r=".4" fill="#fff" stroke="#1a5fd0" stroke-width=".08"/><text x="0.0" y="-1.32" font-size=".45" text-anchor="middle" fill="#1a5fd0">D</text>
+<rect x="-1.75" y="-0.25" width=".5" height=".5" fill="#111"/><line x1="-1.5" y1="-0.0" x2="-0.6" y2="-0.0" stroke="#d22" stroke-width=".08"/><text x="-1.5" y="-0.4" font-size=".45" text-anchor="middle" fill="#d22">M10</text>
+<rect x="12.05" y="-0.25" width=".5" height=".5" fill="#111"/><line x1="12.3" y1="-0.0" x2="11.4" y2="-1.1021821192326179e-16" stroke="#d22" stroke-width=".08"/><text x="12.3" y="-0.4" font-size=".45" text-anchor="middle" fill="#d22">M11</text>
+<rect x="12.05" y="-1.75" width=".5" height=".5" fill="#111"/><line x1="12.3" y1="-1.5" x2="11.4" y2="-1.5" stroke="#d22" stroke-width=".08"/><text x="12.3" y="-1.9" font-size=".45" text-anchor="middle" fill="#d22">M12</text>
+<rect x="-1.75" y="-1.75" width=".5" height=".5" fill="#111"/><line x1="-1.5" y1="-1.5" x2="-0.6" y2="-1.5" stroke="#d22" stroke-width=".08"/><text x="-1.5" y="-1.9" font-size=".45" text-anchor="middle" fill="#d22">M13</text>
+</svg>

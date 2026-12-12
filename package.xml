@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>parking_guard</name>
+  <version>0.1.0</version>
+  <description>Go2 순찰 중 통로 불법주차 판정: 차 위치(카메라+LiDAR), 번호판 인식, 회차 비교, 경고음</description>
+  <maintainer email="yeon@example.com">yeon</maintainer>
+  <license>Apache-2.0</license>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>visualization_msgs</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <!-- 로봇 스피커 재생에 필요 (go2_ros2_sdk 안에 있음). 없으면 alarm_node 는 로그만 남김 -->
+  <exec_depend>go2_interfaces</exec_depend>
+  <test_depend>python3-pytest</test_depend>
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
