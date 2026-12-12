@@ -3,8 +3,8 @@
 Unitree **Go2** 가 지하주차장 통로를 네모로 돌면서 주차 칸의 번호판을 읽고, 빈 칸과 미등록 차량을 음성으로 알리는 ROS 2 Humble 패키지입니다.
 지도(SLAM) 없이 **출발점 기준 좌표 + 기둥의 ArUco 마커**로 위치를 고칩니다.
 
-<p align="center"><img src="docs/img/patrol_sim.gif" width="720" alt="시뮬레이션에서 한 바퀴 도는 모습"></p>
-<p align="center"><sub>시뮬레이션 한 바퀴 (가짜 주차장, 번호판은 예시). 파란 칸 = 번호판 판독, 초록 칸 = 빈자리.</sub></p>
+<p align="center"><img src="docs/img/patrol_3d.gif" width="820" alt="3D 시뮬레이션에서 한 바퀴 도는 모습"></p>
+<p align="center"><sub>3D 시뮬레이션 한 바퀴 (가짜 주차장, 번호판은 예시, 실제 영상 아님). 파란 표시 = 번호판 판독, 초록 = 빈자리, 노란 선 = 지나온 길.</sub></p>
 
 > 상태 (2026-12-11): 실물에서 한 바퀴 완주 5번 (가장 빠른 것 3분 51초). 자세한 기록은 [`docs/작업정리_20261211.md`](docs/작업정리_20261211.md).
 > 이전 설명(지도 기반 방식, 옛 현장 값)은 [`docs/README_이전_20261205.md`](docs/README_이전_20261205.md) 에 있습니다.
@@ -119,6 +119,9 @@ ros2 launch parking_guard patrol.launch.py sim:=true \
   params:=$(ros2 pkg prefix parking_guard)/share/parking_guard/config/params_lap.yaml
 # http://localhost:8080 → '순찰 시작'
 ```
+
+<p align="center"><img src="docs/img/patrol_sim.gif" width="640" alt="시뮬레이션 한 바퀴 (위에서 본 그림)"></p>
+<p align="center"><sub>같은 시뮬을 위에서 본 그림.</sub></p>
 
 ### 실제 로봇
 ```bash
