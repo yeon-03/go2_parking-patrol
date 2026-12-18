@@ -1,4 +1,4 @@
-"""새 지도 그림 만들기:  python3 docs/새지도_그림.py   → docs/새지도_이해도.svg (png 는 크롬으로 뽑음)"""
+"""새 지도 그림 만들기:  python3 docs/지도/새지도_그림.py   → docs/지도/새지도_이해도.svg (png 는 크롬으로 뽑음)"""
 import os
 OFF, P, SW, GAP = 2.0, 0.6, 2.2, 0.9          # 주차선~걷는 줄, 기둥 폭, 칸 폭(선 가운데~가운데), 기둥 자리(7.5 - 3칸 6.6)
 ACROSS = 7.6; SH = ACROSS - 2 * OFF
