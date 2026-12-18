@@ -114,6 +114,7 @@ class PatrolParams:
     auto_next_lap: bool = False  # 한 바퀴 끝나면 바로 다음 바퀴 (False 면 시작 버튼 대기)
     max_laps: int = 0            # auto_next_lap 일 때 이 바퀴 수까지만 이어서 돌고 멈춤 (0 이면 계속). 2026-12-18 사용자: 2회까지 자동으로
     lap_rest: float = 0.0        # 다음 바퀴로 자동으로 넘어갈 때 출발점에서 이 시간(초) 서 있다가 시작 음성을 내고 출발 (2026-12-18 사용자: 2회 시작 음성이 너무 바로 나옴)
+    start_hold: float = 0.0      # 시작 음성("…N회 순찰을 시작합니다")을 다 말할 때까지 이만큼 서 있다가 출발. 2026-12-18 사용자: 2회 시작 안내와 1번 칸 안내가 겹침 → 말하고 나서 움직이게
     obst_same_dist: float = 1.5  # 앞 바퀴에 피해 간(또는 막혀서 기다린) 장애물과 같은 구간 이 거리 안에서 또 만나면 '그대로 있음' 알림 (0 이면 끔). 2026-12-18 사용자
     obst_skip_person: bool = True  # 멈춘 자리 앞에서 카메라가 '사람'만 잡았으면 통로 장애물로 안 적음 (물체가 한 번이라도 잡혔거나 아무것도 못 잡았으면 적음 — YOLO 가 깜빡여도 놓치지 않게). 2026-12-18
     slot_retreat: float = 0.0    # 칸 앞에서 돌 공간이 없을 때(앞에 장애물): 0 이면 장애물 먼저 — 바로 정지·회피로 넘어가고 그 칸은 지나간 뒤에 다시 봄 (2026-12-18 사용자: 장애물 우선). >0 이면 이만큼 뒤로 물러나서 칸부터 봄
@@ -367,7 +368,7 @@ class PatrolBrain:
         if c == "start":
             if self.state in ("IDLE", "DONE"):
                 self.lap += 1; self.seg_i = 0; self.cars = []; self.going_home = False; self.slot_checked = set(); self.slot_looked = set()
-                self._go("WALK", now, f"{self.lap}바퀴 시작")
+                self._go("LAP_HOLD" if self.p.start_hold > 0 else "WALK", now, f"{self.lap}바퀴 시작")
                 self._pending_ev = [{"event": "LAP_START", "lap": self.lap}]      # step() 이 events 를 비우므로 따로 두었다가 다음 step 에 내보냄 (2026-12-11: 시작 소리가 한 번도 안 났음)
         elif c == "pause":
             self.paused = True
@@ -510,6 +511,7 @@ class PatrolBrain:
         if getattr(self, "_pending_yaw", 0.0):
             self._adjust(pose, (0.0, 0.0), self._pending_yaw); self._pending_yaw = 0.0
         pose = self._est(pose)
+        self._pose_est = (float(pose[0]), float(pose[1]), float(pose[2]))     # 거리비율·마커 보정까지 들어간 위치 (대시보드 표시용)
         pts = np.zeros((0, 2)) if pts is None else np.asarray(pts, float).reshape(-1, 2)
         # 방금 본 마커(북 스탠드, 높이 약 30 cm)는 장애물에서 뺌: 꼭짓점 1 m 뒤에 세워서, 안 빼면 꼭짓점에 닿기 전에 '앞 장애물'로 섬
         aim = getattr(self, "_aim", None)
@@ -1144,8 +1146,16 @@ class PatrolBrain:
         return cmd
 
     def _next_lap(self, now):
-        self.lap += 1; self.cars = []; self.slot_checked = set(); self.slot_looked = set(); self._go("WALK", now, f"{self.lap}바퀴 시작")
+        self.lap += 1; self.cars = []; self.slot_checked = set(); self.slot_looked = set(); self._go("LAP_HOLD" if self.p.start_hold > 0 else "WALK", now, f"{self.lap}바퀴 시작")
         self.events.append({"event": "LAP_START", "lap": self.lap})
+
+    def _st_lap_hold(self, pose, pts, now):
+        """시작 음성을 말하는 동안 제자리 → 다 말한 뒤 출발"""
+        if now - self.t_state >= self.p.start_hold:
+            self._go("WALK", now, f"{self.lap}바퀴 시작")
+        else:
+            self.reason = f"{self.lap}바퀴 시작 안내 중 — {max(0.0, self.p.start_hold - (now - self.t_state)):.0f}초 뒤 출발"
+        return (0.0, 0.0, 0.0)
 
     def _st_lap_rest(self, pose, pts, now):
         if self.going_home:
@@ -1175,7 +1185,7 @@ class PatrolBrain:
         if prev:
             self._ev(event="OBSTACLE_STILL", x=round(float(ox), 2), y=round(float(oy), 2), s=round(float(s), 1), cam=cam, cam_n=len(things), sound="obst")
         else:
-            self._ev(event="OBSTACLE_FOUND", x=round(float(ox), 2), y=round(float(oy), 2), s=round(float(s), 1), cam=cam, cam_n=len(things), sound="quiet")      # 대시보드에만 (음성 없음)
+            self._ev(event="OBSTACLE_FOUND", x=round(float(ox), 2), y=round(float(oy), 2), s=round(float(s), 1), cam=cam, cam_n=len(things), sound="obst1")      # 2026-12-18 사용자: 1회차에도 말함 — "장애물을 확인했습니다"
 
     # ----- 장애물 -----
     def _st_stop_wait(self, pose, pts, now):

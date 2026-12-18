@@ -202,7 +202,7 @@ main{grid-template-areas:"map det inbox" "reel chk kpi"!important;grid-template-
   <div class="leg">
     <span><i style="background:var(--pan);border:1.5px solid var(--mute)"></i>판독 완료</span>
     <span><i style="border:1.5px dashed var(--mute)"></i>미판독</span>
-    <span><i style="background:var(--red)"></i>통로 점유</span>
+    <span><i style="background:var(--red)"></i>장애물 재확인</span>
     <span><i style="background:var(--amb)"></i>통로 장애물 · 미등록</span>
     <span><i style="background:var(--blue)"></i>로봇 · 경로</span>
   </div>
@@ -351,7 +351,7 @@ function drawMap() {
   ['A', 'B', 'C', 'D'].forEach(k => s.push(`<circle cx="${C[k][0]}" cy="${Y(C[k][1])}" r=".5" fill="var(--pan)" stroke="var(--blue)" stroke-width=".09"/><text x="${C[k][0]}" y="${Y(C[k][1]) + .2}" font-size=".56" font-weight="700" text-anchor="middle" fill="var(--blue)">${k}</text>`));
   (S.seen || []).filter(c => c.aisle || c.zone === 'aisle').forEach(c => s.push(`<rect x="${c.x - 1}" y="${Y(c.y) - 1}" width="2" height="2" rx=".3" fill="var(--redbg)" stroke="var(--red)" stroke-width=".16"/><text x="${c.x}" y="${Y(c.y) - 1.3}" font-size=".6" text-anchor="middle" fill="var(--red)" font-weight="700">${esc(c.plate || '미판독')}</text>`));
   (S.obstacles || []).forEach(o => { const c = o.still ? 'red' : 'amb';      // 통로에서 피해 간 장애물 (2회에도 있으면 빨강)
-    s.push(`<rect x="${o.x - .45}" y="${Y(o.y) - .45}" width=".9" height=".9" rx=".12" fill="var(--${c}bg)" stroke="var(--${c})" stroke-width=".14"/><text x="${o.x}" y="${Y(o.y) - .7}" font-size=".5" text-anchor="middle" fill="var(--${c})" font-weight="700">${o.still ? '통로 점유' : '장애물'}${o.cls ? ' · ' + esc(o.cls) : ''}</text>`); });
+    s.push(`<rect data-ox="${o.x}" data-oy="${o.y}" style="cursor:pointer" x="${o.x - .45}" y="${Y(o.y) - .45}" width=".9" height=".9" rx=".12" fill="var(--${c}bg)" stroke="var(--${c})" stroke-width=".14"/><text x="${o.x}" y="${Y(o.y) - .7}" font-size=".5" text-anchor="middle" fill="var(--${c})" font-weight="700">${o.still ? '장애물 재확인' : '장애물'}${o.cls ? ' · ' + esc(o.cls) : ''}</text>`); });
   const a = S.alerts.find(x => x.id === sel);
   if (a && (a.x || a.y)) s.push(`<circle cx="${a.x}" cy="${Y(a.y)}" r="2.6" fill="none" stroke="${sevC[a.sev]}" stroke-width=".12" stroke-dasharray=".55 .32"/>`);
   if (S.robot) {
@@ -546,6 +546,10 @@ document.querySelectorAll('[data-c]').forEach(b => b.addEventListener('click', (
   cmd(b.dataset.c);
 }));
 document.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', () => sel && cmd(b.dataset.a, {id:sel})));
+// 2026-12-18 사용자: 지도의 장애물을 누르면 그 장애물 알림(사진)이 상세 칸에 뜸
+$('map').addEventListener('click', e => { const r = e.target.closest('[data-ox]'); if (!r) return;
+  const ox = +r.dataset.ox, oy = +r.dataset.oy, c = S.alerts.filter(a => /^OBSTACLE_/.test(a.kind || '') && Math.abs(a.x - ox) < 2 && Math.abs(a.y - oy) < 2);
+  const a = c.find(x => x.kind === 'OBSTACLE_STILL') || c[0]; if (a) { sel = a.id; filter = 'all'; document.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-pressed', x.dataset.f === 'all')); render(); } });
 $('alerts').addEventListener('click', e => { const b = e.target.closest('.al'); if (b) { sel = b.dataset.id; render(); } });
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => { filter = t.dataset.f; document.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-pressed', x === t)); drawAlerts(); }));
 setInterval(() => { $('clock').textContent = new Date().toTimeString().slice(0, 8); }, 1000);

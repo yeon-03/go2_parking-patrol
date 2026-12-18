@@ -50,9 +50,12 @@ SOUND_MAP = {"CONFIRM": "bark", "STILL": "bark", "OBJECT_IN_FRONT": "beep2", "AP
 # 음성 안내 (voice: true 일 때 노트북 스피커로, spd-say 사용). sounds_dir 에 <소리 이름>.wav 가 있으면 그 파일이 우선
 VOICE = {"chime": "순찰을 시작합니다", "done": "순찰을 종료합니다", "unreg": "미등록된 차량입니다", "reg": "등록된 차량입니다",
          "unread": "번호판을 확인하지 못했습니다", "empty": "비어 있는 자리입니다",
-         "obst": "통로 점유가 확인되었습니다. 관리실에 알림을 전송합니다"}      # 2026-12-18: 앞 바퀴에 피해 간 장애물이 같은 자리에 또 있을 때
+         "lap": "일회 순찰을 마쳤습니다",                                    # 2026-12-18: 1회가 끝났을 때 (전에는 "순찰을 종료합니다" 가 1회 끝에도 나옴)
+         "obst1": "장애물을 확인했습니다",                                   # 2026-12-18 사용자: 처음 본 통로 장애물 (1회차에도 말함)
+         "obst": "이전 순찰의 장애물을 다시 확인했습니다. 경비실에 알림을 전송합니다"}      # 2026-12-18: 앞 바퀴에 피해 간 장애물이 같은 자리에 또 있을 때
 _KO = ["", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구", "십", "십일", "십이"]      # "3번"이라고 쓰면 "세 번"으로 읽음 → 글자로
 VOICE.update({f"empty{k}": f"{_KO[k]}번, 빈자리입니다" for k in range(1, 13)})
+VOICE.update({f"reg{k}": f"{_KO[k]}번, 등록된 차량입니다" for k in range(1, 13)})
 VOICE.update({f"unreg{k}": f"{_KO[k]}번, 미등록된 차량입니다" for k in range(1, 13)})      # 2026-12-18 사용자: 미등록도 칸 번호를 같이 말함
 VOICE.update({f"empty{k}_{k + 1}": f"{_KO[k]}번, {_KO[k + 1]}번, 빈자리입니다" for k in range(1, 12) if k != 6})      # 옆 칸까지 같이 비었을 때
 FORWARD = {"UNREGISTERED", "PLATE_CHECK", "SOFTWARE_ERROR", "PLATE_BLOCKED", "PATH_BLOCKED", "PLATE_UNREADABLE", "PLATE_TIMEOUT", "LINK_LOST", "LAP_START", "LAP_DONE"}
@@ -164,6 +167,8 @@ class AlarmNode(Node):
                 self.get_logger().warn(f"시작 음성 만들기 실패 → 기본 음성으로: {e!r}")
             if name not in self.sounds:
                 name = "chime"
+        if name.startswith("reg") and name[3:].isdigit() and name not in self.file_sounds:
+            name = "reg"
         if name.startswith("unreg") and name[5:].isdigit() and name not in self.file_sounds:
             name = "unreg"                       # 칸 번호 음성 파일이 없으면 번호 없이 말함
         if name not in self.sounds:

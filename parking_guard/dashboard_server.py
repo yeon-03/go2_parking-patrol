@@ -14,6 +14,7 @@ ROS 토픽을 모아 /api/state 로 내주고, 버튼은 /api/cmd 로 받아 토
   카메라 fps · LiDAR Hz · 위치(TF) · 순찰 노드 연결 · 배터리(battery_topic 이 있으면) · 스피커(테스트 버튼으로 확인)
 """
 import json
+import math
 import os
 import threading
 import time
@@ -50,7 +51,7 @@ class DashboardNode(Node):
     def __init__(self):
         super().__init__("dashboard_server")
         P = self.declare_parameter
-        P("port", 8080); P("host", "127.0.0.1"); P("open_browser", True); P("open_camera", True); P("site_file", ""); P("web_dir", "")
+        P("port", 8080); P("host", "127.0.0.1"); P("open_browser", True); P("open_camera", True); P("mail_file", "~/.parking_guard_mail"); P("mail_on", "still"); P("site_file", ""); P("web_dir", "")
         P("evidence_dir", os.path.expanduser("~/parking_guard_logs/evidence"))
         P("image_topic", "/camera/image_raw/compressed"); P("cloud_topic", "/go2/cloud_near"); P("battery_topic", "")
         P("cmd_topic", "/go2/key_cmd_vel"); P("access_key", "")
@@ -241,6 +242,55 @@ class DashboardNode(Node):
             label = {"suitcase": "적재물", "backpack": "적재물", "handbag": "적재물", "chair": "적재물", "bench": "적재물", "car": "차량", "truck": "차량", "bus": "차량"}.get(cam, "물체") + f" · YOLO {cam}"
         return path, label
 
+    def _slot_near(self, x, y, seg_name=""):
+        """장애물 자리에서 가장 가까운 주차 칸 번호 (순찰 순서 1~12). 길을 따라 잰 거리로 고름. 못 찾으면 0"""
+        if not self.site:
+            return 0
+        best, n = None, 0
+        for sg in self.site["segments"]:
+            (ax, ay), (bx, by) = sg["p0"], sg["p1"]; dx, dy = bx - ax, by - ay; L = math.hypot(dx, dy) or 1.0
+            for z in sg.get("slots") or []:
+                n += 1
+                if seg_name and sg["name"] != seg_name:
+                    continue
+                cx = sum(q[0] for q in z["polygon"]) / len(z["polygon"]); cy = sum(q[1] for q in z["polygon"]) / len(z["polygon"])
+                d = abs(((cx - ax) * dx + (cy - ay) * dy) / L - ((x - ax) * dx + (y - ay) * dy) / L)      # 길 방향으로만 비교
+                if best is None or d < best[0]:
+                    best = (d, n)
+        return best[1] if best and best[0] < 2.5 else 0
+
+    def _mail_obstacle(self, kind, e, img_path, label):
+        """2026-12-18 사용자: 다시 확인한 장애물을 사진과 함께 메일로 (mail_on: still=2회차 재확인 때만 / all=1회 발견 때도 / off). 따로 도는 스레드에서 보내고 결과를 알림 기록에 남김"""
+        mode = str(self.g("mail_on") or "off")
+        if mode == "off" or (mode == "still" and kind != "OBSTACLE_STILL"):
+            return
+        from . import mailer
+        x, y = e.get("x", 0), e.get("y", 0); lap = int(e.get("lap") or 0)
+        when = time.strftime("%Y-%m-%d %H:%M:%S")
+        no = self._slot_near(x, y, e.get("seg", "")); where = f"{no}번 칸 앞" if no else f"{e.get('seg', '')} 구간"      # 2026-12-18 사용자: "몇 번 칸 앞" 으로 알림
+        subject = f"[주차장 순찰] {where} 장애물 재확인" if kind == "OBSTACLE_STILL" else f"[주차장 순찰] {where} 통로 장애물 발견"
+        still = kind == "OBSTACLE_STILL"
+        title = f"{where} 장애물 재확인" if still else f"{where} 통로 장애물 발견"
+        rows = [("시각", when), ("위치", f"{where} 통로 ({e.get('seg', '')} 구간)"),
+                ("순찰 회차", f"{lap}회차" + (f" ({lap - 1}회차에도 같은 자리에서 확인)" if still else " (처음 확인)")),
+                ("카메라 판단", label or "이름 못 붙임"),
+                ("상태", "통로를 막고 있어 로봇이 피해 지나감"),
+                ("요청", "현장 확인 후 치워 주세요" if still else "다음 순찰에도 있으면 다시 알립니다")]
+        body = "\n".join([f"[주차장 순찰 알림] {title}", ""] + [f"- {k}: {v}" for k, v in rows]
+                         + ["", "현장 사진을 첨부했습니다." if img_path else "사진은 저장하지 못했습니다.", "", "— Go2 주차장 순찰 로봇 (자동 발송)"])
+        html = mailer.report_html(title, rows, "#c8102e" if still else "#b45309", has_photo=bool(img_path and os.path.exists(img_path)))
+
+        def work():
+            cfg, why = mailer.load(self.g("mail_file"))
+            ok, msg = (False, why) if cfg is None else mailer.send(cfg, subject, body, img_path, html=html)
+            line = ("메일 " + msg) if ok else ("메일 안 보냄 — " + msg)
+            with self.lock:
+                for a in self.alerts:
+                    if a["kind"] == kind and abs(a["x"] - x) < 1.0 and abs(a["y"] - y) < 1.0:
+                        a["log"].append([time.strftime("%H:%M:%S"), line]); a["mail"] = "ok" if ok else "fail"; break
+            self.get_logger().info(line)
+        threading.Thread(target=work, daemon=True).start()
+
     def _img(self, path):
         return ("/evidence/" + os.path.basename(path)) if path else ""
 
@@ -278,15 +328,17 @@ class DashboardNode(Node):
                 img_, lab_ = self._obst_extra(e.get("x", 0), e.get("y", 0), e.get("cam"))
                 self.obstacles = getattr(self, "obstacles", []) + [{"x": e.get("x", 0), "y": e.get("y", 0), "lap": e.get("lap"), "still": False, "cls": lab_.split(" · ")[0] if lab_ else ""}]
                 self._alert(k, "amb", "통로 장애물 발견", "", e.get("x", 0), e.get("y", 0),
-                            f"{e.get('seg', '')} 구간 — 장애물을 피해 지나감. 다음 순찰에도 있으면 통로 점유로 알림" + (f" (카메라: {lab_})" if lab_ else " (카메라: 물체 이름 못 붙임)"), image=img_)
+                            (f"{self._slot_near(e.get('x', 0), e.get('y', 0), e.get('seg', ''))}번 칸 앞 · " if self._slot_near(e.get('x', 0), e.get('y', 0), e.get('seg', '')) else "") + f"{e.get('seg', '')} 구간 — 장애물을 피해 지나감. 다음 순찰에도 있으면 경비실에 알림" + (f" (카메라: {lab_})" if lab_ else " (카메라: 물체 이름 못 붙임)"), image=img_)
+                self._mail_obstacle(k, e, img_, lab_)
             elif k == "OBSTACLE_STILL":
                 img_, lab_ = self._obst_extra(e.get("x", 0), e.get("y", 0), e.get("cam"))
                 obs_ = getattr(self, "obstacles", [])
                 o_ = next((o for o in obs_ if abs(o["x"] - e.get("x", 0)) < 2.0 and abs(o["y"] - e.get("y", 0)) < 2.0), None)
                 if o_: o_.update(still=True, lap=e.get("lap"))
                 else: self.obstacles = obs_ + [{"x": e.get("x", 0), "y": e.get("y", 0), "lap": e.get("lap"), "still": True}]
-                self._alert(k, "red", "통로 점유 확인 (적재물·차량)", "", e.get("x", 0), e.get("y", 0),
-                            f"{e.get('seg', '')} 구간 — {int(e.get('lap') or 0) - 1}회에 이어 {e.get('lap')}회에도 같은 자리에 적재물 또는 차량 — 확인 필요")
+                self._alert(k, "red", "장애물 재확인 (이전 순찰과 같은 자리)", "", e.get("x", 0), e.get("y", 0),
+                            (f"{self._slot_near(e.get('x', 0), e.get('y', 0), e.get('seg', ''))}번 칸 앞 · " if self._slot_near(e.get('x', 0), e.get('y', 0), e.get('seg', '')) else "") + f"{e.get('seg', '')} 구간 — {int(e.get('lap') or 0) - 1}회에 이어 {e.get('lap')}회에도 같은 자리에 적재물 또는 차량 — 확인 필요" + (f" (카메라: {lab_})" if lab_ else ""), image=img_)      # 2026-12-18: 사진이 빠져 있었음
+                self._mail_obstacle(k, e, img_, lab_)
             elif k == "PATH_BLOCKED":
                 self._alert(k, "amb", "경로 막힘", "", e.get("x", 0), e.get("y", 0), "왼쪽 회피 공간 없음 — 로봇 대기 중")
             elif k == "LINK_LOST":

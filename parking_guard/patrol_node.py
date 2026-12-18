@@ -218,12 +218,17 @@ class PatrolNode(Node):
         st, match = self.reg.classify(e["plate"])
         e = {**e, "reg": st, "reg_match": match}
         if st == "registered":
-            e["sound"] = "reg"                      # 음성: 등록된 차량입니다
+            no = self._slot_no(e["slot"]) if e.get("slot") else 0
+            e["sound"] = f"reg{no}" if no else "reg"      # 음성: (일번,) 등록된 차량입니다 — 2026-12-18: 미등록·빈자리와 같은 말투로 칸 번호를 붙임
         out = [e]
         if st == "unregistered" and self.reg.should_alert(e["plate"]):
             no = self._slot_no(e["slot"]) if e.get("slot") else 0          # 2026-12-18 사용자: "삼번, 미등록된 차량입니다" 처럼 칸 번호를 같이 말함
             out.append({"event": "UNREGISTERED", "plate": e["plate"], "x": e.get("x"), "y": e.get("y"), "slot": e.get("slot"), "slot_no": no,
                         "lap": e.get("lap"), "seg": e.get("seg"), "sound": f"unreg{no}" if no else "unreg"})
+        elif st == "unregistered":
+            # 2026-12-18 사용자: 2회차에 1번 칸 안내가 안 나옴 — 이미 알린 차라 알림은 다시 안 만들지만, 음성은 바퀴마다 말함
+            no = self._slot_no(e["slot"]) if e.get("slot") else 0
+            e["sound"] = f"unreg{no}" if no else "unreg"
         elif st == "check":
             out.append({"event": "PLATE_CHECK", "plate": e["plate"], "match": match, "x": e.get("x"), "y": e.get("y"),
                         "lap": e.get("lap"), "seg": e.get("seg"), "sound": "none"})
@@ -444,14 +449,25 @@ class PatrolNode(Node):
             self._empty_pend = None; self.sound_pub.publish(String(data=f"empty{pend[0]}"))
         st = self.brain.status()
         ok, why = self.ready()
-        st.update(pose=self._pose, ready=ok, not_ready=why, health=self.health, stamp=time.time())
+        # 2026-12-18 사용자: 화면의 로봇·LiDAR 위치가 실제와 안 맞음 — 보정 전 위치(odom 그대로)를 보내고 있었음 (실제 12.7 m 일 때 화면 10.6 m)
+        #   → 순찰 두뇌가 쓰는 위치(거리비율 + 마커 보정)를 보냄. 보정 전 값은 pose_raw 로 남김
+        raw = self._pose; est = getattr(self.brain, "_pose_est", None)
+        if raw is None or est is None or abs(time.time() - self._pose_t) > 2.0:
+            est = None
+        st.update(pose=est or raw, pose_raw=raw, ready=ok, not_ready=why, health=self.health, stamp=time.time())
         self.state_pub.publish(String(data=json.dumps(st, ensure_ascii=False)))
         try:                                                    # 대시보드 3D 화면용 LiDAR 점 (0.5초마다, 최대 700개, cm 정수)
             V = self._viz
             if V is not None and len(V) and time.time() - self._viz_t > 0.5:
                 self._viz_t = time.time(); V = V[:: max(1, len(V) // 700)]
                 gz = self.zlo - float(self.get_parameter("obstacle_z_min").value)
-                Q = np.round(np.column_stack([V[:, 0], V[:, 1], V[:, 2] - gz]) * 100).astype(int)
+                X, Y = V[:, 0], V[:, 1]
+                if est is not None:                              # 점도 같은 보정 위치로 옮김: 보정 전 좌표 → 로봇 기준 → 보정된 좌표
+                    c0, s0 = math.cos(raw[2]), math.sin(raw[2]); dx, dy = X - raw[0], Y - raw[1]
+                    bx, by = c0 * dx + s0 * dy, -s0 * dx + c0 * dy
+                    c1, s1 = math.cos(est[2]), math.sin(est[2])
+                    X, Y = est[0] + c1 * bx - s1 * by, est[1] + s1 * bx + c1 * by
+                Q = np.round(np.column_stack([X, Y, V[:, 2] - gz]) * 100).astype(int)
                 self.viz_pub.publish(String(data=json.dumps({"t": self._viz_t, "pts": Q.reshape(-1).tolist()})))
         except Exception:
             pass

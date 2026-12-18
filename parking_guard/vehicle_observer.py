@@ -295,7 +295,34 @@ class VehicleObserver(Node):
             if r["plate_box"]:
                 px1, py1, px2, py2 = r["plate_box"]
                 cv2.rectangle(out, (px1, py1), (px2, py2), (0, 220, 0) if r["valid"] else (255, 0, 0), 2)
+        self._draw_markers(out, rgb)
         return out
+
+    def _draw_markers(self, out, rgb):
+        """2026-12-18 사용자: 카메라 화면에 ArUco 마커 인식도 보이게 — 노란 테두리 + 'marker 11  2.9m', 화면 가운데 세로선과 마커 중심의 어긋남(정렬 상태)"""
+        try:
+            import cv2
+            from .markers import make_detector
+            if getattr(self, "_mk_det", None) is None:
+                self._mk_det = make_detector()
+            corners, ids, _ = self._mk_det.detectMarkers(cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY))
+            if ids is None:
+                return
+            size = float(getattr(self.site, "marker_size", 0.16) or 0.16) if self.site is not None else 0.16
+            K = getattr(self, "_K", None); fx = float(K[0][0]) if K is not None else 0.0
+            h, w = out.shape[:2]; col = (255, 220, 0)
+            for c, i in zip(corners, ids.flatten()):
+                q = c.reshape(4, 2); cx, cy = q.mean(axis=0)
+                cv2.polylines(out, [q.astype(np.int32)], True, col, 3)
+                side = float(np.mean(np.linalg.norm(q - np.roll(q, 1, axis=0), axis=1)))
+                label = f"marker {int(i)}"
+                if fx > 0 and side > 1:
+                    d = fx * size / side; label += f"  {d:.1f}m  {(cx - w / 2) / fx * d:+.2f}m"      # 거리, 화면 가운데에서 옆으로 어긋난 거리 (+ 오른쪽)
+                cv2.putText(out, label, (int(q[:, 0].min()), max(18, int(q[:, 1].min()) - 10)), cv2.FONT_HERSHEY_SIMPLEX, 0.7, col, 2)
+                cv2.line(out, (w // 2, int(cy) - 40), (w // 2, int(cy) + 40), col, 1)             # 화면 가운데 (정렬 기준선)
+                cv2.line(out, (w // 2, int(cy)), (int(cx), int(cy)), col, 1)
+        except Exception as e:
+            self.get_logger().warn(f"마커 표시 실패: {e!r}", throttle_duration_sec=30.0)
 
 
 def main():
