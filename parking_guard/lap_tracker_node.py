@@ -47,6 +47,8 @@ class LapTrackerNode(Node):
         P("lap_event_topic", "/patrol/event"); P("lap_event_name", "LAP_COMPLETE")
         P("lap_period_sec", 0.0); P("map_frame", "map")
         P("log_dir", os.path.expanduser("~/parking_guard_logs"))
+        P("aisle_track", True)       # False: 통로 차량(불법주차) 기록을 안 함. 2026-12-18 실물: 멀리 있는 주차 차·사람 흔적이 통로 차로 35건 잘못 기록됨
+        P("front_alert", True)       # False: '차 앞 물체' 알림을 안 냄. 2026-12-18 실물: 물체가 없는데 2건 알림
         g = lambda n: self.get_parameter(n).value
         self.group_radius = float(g("group_radius")); self.lap_event_name = g("lap_event_name")
         self.map_frame = g("map_frame")
@@ -82,7 +84,8 @@ class LapTrackerNode(Node):
         except Exception:
             return
         obs = [o for o in d.get("observations", []) if o.get("kind", "vehicle") == "vehicle"]
-        self.buf += [o for o in obs if o.get("in_aisle")]
+        if self.get_parameter("aisle_track").value:
+            self.buf += [o for o in obs if o.get("in_aisle")]
         self.slot_buf += [o for o in obs if o.get("zone_kind") == "slot"]
 
     def _on_event(self, m):
@@ -182,7 +185,8 @@ class LapTrackerNode(Node):
             t = next((t for t in self.tracker.tracks if t.id == c.track_id), None)
             d["image"] = (t.images[-1] if t and t.images else "") if t else ""
             out.append(d)
-        out += self._front_update(now)
+        if self.get_parameter("front_alert").value:
+            out += self._front_update(now)
         slots = aggregate_lap(self.slot_buf, self.group_radius)
         out.append({"kind": "LAP_SUMMARY", "track_id": 0, "plate": None, "x": 0.0, "y": 0.0, "minutes": 0.0,
                     "gap": None, "grade": None, "image": "",

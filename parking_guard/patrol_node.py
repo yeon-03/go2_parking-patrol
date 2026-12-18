@@ -221,8 +221,9 @@ class PatrolNode(Node):
             e["sound"] = "reg"                      # 음성: 등록된 차량입니다
         out = [e]
         if st == "unregistered" and self.reg.should_alert(e["plate"]):
-            out.append({"event": "UNREGISTERED", "plate": e["plate"], "x": e.get("x"), "y": e.get("y"),
-                        "lap": e.get("lap"), "seg": e.get("seg"), "sound": "unreg"})
+            no = self._slot_no(e["slot"]) if e.get("slot") else 0          # 2026-12-18 사용자: "삼번, 미등록된 차량입니다" 처럼 칸 번호를 같이 말함
+            out.append({"event": "UNREGISTERED", "plate": e["plate"], "x": e.get("x"), "y": e.get("y"), "slot": e.get("slot"), "slot_no": no,
+                        "lap": e.get("lap"), "seg": e.get("seg"), "sound": f"unreg{no}" if no else "unreg"})
         elif st == "check":
             out.append({"event": "PLATE_CHECK", "plate": e["plate"], "match": match, "x": e.get("x"), "y": e.get("y"),
                         "lap": e.get("lap"), "seg": e.get("seg"), "sound": "none"})

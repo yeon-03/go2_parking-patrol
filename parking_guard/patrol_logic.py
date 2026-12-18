@@ -92,6 +92,7 @@ class PatrolParams:
     slot_far_view: float = 4.0   # 이 거리 이상 뒤에서부터 걸어온 칸만 '카메라로 미리 봤다'고 침 (구간 시작 바로 옆 칸은 못 봤으니 무조건 돌아봄)
     slot_cam_tol: float = 3.3    # 카메라가 본 차 위치에서 이 거리 안의 칸은 전부 '차 있을 수 있음' (실측: 옆으로 잘린 차는 2.6 m 까지 틀림)
     slot_lidar_min: int = 6      # 칸 앞쪽 LiDAR 점이 이만큼이면 '차 있음'
+    slot_lidar_seen: int = 30    # 돌아보기 직전 칸 앞쪽 LiDAR 점이 이만큼이면 카메라가 차를 못 잡아도 '차 있음'으로 보고 번호판을 끝까지 읽음 (0 이면 끔). 2026-12-18 실물: ①-1 차가 너무 가까워 카메라가 차로 못 잡고 빈자리로 말함 (LiDAR 107점)
     slot_early: float = 1.6      # 앞이 막혀 멈췄을 때, 이 거리 안에 아직 안 본 칸이 있으면 피하기 전에 그 자리에서 먼저 돌아봄 (피하는 동안 칸을 지나쳐 못 읽는 것 방지)
     slot_lead: float = 0.15      # 칸 가운데보다 이만큼 앞에서 멈추기 시작 (서는 동안 조금 더 감)
     slot_votes: int = 2          # 정면에서 같은 번호가 이만큼 나오면 바로 확정하고 돌아섬 (실측: 정면 ±1 m 정지 판독 100%)
@@ -111,6 +112,13 @@ class PatrolParams:
     car_match: float = 1.2       # 같은 차로 볼 거리
     skip_known: bool = True      # 이전 바퀴에 같은 자리에서 읽은 차는 접근 생략
     auto_next_lap: bool = False  # 한 바퀴 끝나면 바로 다음 바퀴 (False 면 시작 버튼 대기)
+    max_laps: int = 0            # auto_next_lap 일 때 이 바퀴 수까지만 이어서 돌고 멈춤 (0 이면 계속). 2026-12-18 사용자: 2회까지 자동으로
+    lap_rest: float = 0.0        # 다음 바퀴로 자동으로 넘어갈 때 출발점에서 이 시간(초) 서 있다가 시작 음성을 내고 출발 (2026-12-18 사용자: 2회 시작 음성이 너무 바로 나옴)
+    obst_same_dist: float = 1.5  # 앞 바퀴에 피해 간(또는 막혀서 기다린) 장애물과 같은 구간 이 거리 안에서 또 만나면 '그대로 있음' 알림 (0 이면 끔). 2026-12-18 사용자
+    obst_skip_person: bool = True  # 멈춘 자리 앞에서 카메라가 '사람'만 잡았으면 통로 장애물로 안 적음 (물체가 한 번이라도 잡혔거나 아무것도 못 잡았으면 적음 — YOLO 가 깜빡여도 놓치지 않게). 2026-12-18
+    slot_retreat: float = 0.0    # 칸 앞에서 돌 공간이 없을 때(앞에 장애물): 0 이면 장애물 먼저 — 바로 정지·회피로 넘어가고 그 칸은 지나간 뒤에 다시 봄 (2026-12-18 사용자: 장애물 우선). >0 이면 이만큼 뒤로 물러나서 칸부터 봄
+    mark_late: float = 4.0       # 회피하느라 가운데 기둥 마커를 지나쳤으면 이 거리까지는 뒤로 걸어가서 봄 (전: 1 m 넘게 지나치면 건너뜀). 2026-12-18 실물: 상자 회피 뒤 마커 11 을 건너뛰어 한 변 내내 보정 0회 → 차 쪽으로 쏠려 B 앞에서 막힘
+    mark_late_e: float = 1.2     # 걷는 줄에서 옆으로 이만큼 벗어나 있어도 봄 (전 0.6)
     line_lateral: bool = False   # 차 줄로 옆 위치까지 고칠지 (차마다 주차 깊이가 달라 틀리기 쉬움 → 기본은 방향만)
     avoid_right: bool = False    # 왼쪽이 막혔을 때 오른쪽(주차 차 쪽)으로도 피할지. 같은 여유(60cm) 기준으로만
     stuck_replan: float = 4.0    # 회피 중 이 시간 동안 못 움직이면 그 자리에서 다시 판단
@@ -523,6 +531,12 @@ class PatrolBrain:
                 self.reason = "일시정지"
             return (0.0, 0.0, 0.0), self.events
         self._obs_now = list(obs or [])
+        oh = self.__dict__.setdefault("_obj_hist", [])                # 최근 카메라 물체 (통로 장애물에 이름 붙이기·사람 거르기용)
+        for o in self._obs_now:
+            if (o.get("kind") == "object" or o.get("in_aisle")) and o.get("x") is not None:
+                oh.append((now, str(o.get("cls") or ""), float(o["x"]), float(o["y"])))
+        if oh and now - oh[0][0] > 12.0:
+            self._obj_hist = [h for h in oh if now - h[0] <= 12.0]
         for o in self._obs_now:                                    # 카메라가 본 주차 칸의 차 → 그 근처 칸에 표시
             if o.get("kind", "vehicle") != "vehicle" or o.get("zone_kind") != "slot":
                 continue
@@ -560,9 +574,31 @@ class PatrolBrain:
         # 돌고 싶은데 모서리가 걸려 못 돌면: 2초 뒤 가장 가까운 점 반대쪽으로 조금 비켜서 공간 만들기
         if want[2] and not cmd[2] and len(pts):
             rb = self.ctx.setdefault("rot_blocked", now)
+            if self.state == "SLOT_TURN" and now - rb > 2.0 and self.p.slot_retreat <= 0 and self.ctx.get("slot"):
+                # 2026-12-18 실물: ①-3 앞 상자 때문에 못 돌고 그대로 서 있었음 → 장애물 먼저: 정지·회피 판단으로 넘어감. 칸은 지나간 뒤 뒤로 걸어와 다시 봄 (그때도 못 돌면 건너뜀)
+                sid = self.ctx["slot"]; tb = self.__dict__.setdefault("_turn_blocked", set())
+                if (self.lap, sid) in tb:
+                    self._ev(event="SLOT_SKIPPED", slot=sid, why="돌 공간 부족")
+                    self.ctx = {}; self._go("WALK", now, f"칸 {sid}: 돌 공간 부족 — 건너뜀")
+                else:
+                    tb.add((self.lap, sid)); self.slot_looked.discard(sid)
+                    self._ev(event="SLOT_TURN_BLOCKED", slot=sid, x=round(pose[0], 2), y=round(pose[1], 2))
+                    self.ctx = {}; self.front_hist = []
+                    self._go("STOP_WAIT", now - self.p.wait_before_avoid, f"칸 {sid} 앞 장애물 — 회피 먼저")
+                return (0.0, 0.0, 0.0), self.events
+            if self.state == "SLOT_TURN" and now - rb > 2.0 and self.p.slot_retreat > 0 and self.ctx.get("slot"):
+                sid = self.ctx["slot"]; s_, _ = self.seg.local(pose[0], pose[1])
+                if not self.ctx.get("retreated"):
+                    self._ev(event="SLOT_RETREAT", slot=sid, x=round(pose[0], 2), y=round(pose[1], 2))
+                    self.ctx = {"sl": sid, "t0": now, "s0": float(s_)}
+                    self._go("SLOT_RETREAT", now, f"칸 {sid}: 돌 공간 부족 — 뒤로 물러나서 봄")
+                else:                                   # 물러나서도 못 돎 → 이 칸은 이번 바퀴에 건너뛰고 계속 감 (앞이 막혔으면 평소대로 정지·회피)
+                    self._ev(event="SLOT_SKIPPED", slot=sid, why="돌 공간 부족")
+                    self.ctx = {}; self._go("WALK", now, f"칸 {sid}: 돌 공간 부족 — 건너뜀")
+                return (0.0, 0.0, 0.0), self.events
             if now - rb > 2.0:
                 near = pts[np.argmin(np.hypot(pts[:, 0], pts[:, 1]))]
-                away = -near / max(float(np.hypot(*near)), 1e-6) * 0.1
+                away = -near / max(float(np.hypot(*near)), 1e-6) * max(0.1, self.p.v_slow)      # 0.1 m/s 는 실물이 못 걸음 (2026-12-18) → 걸을 수 있는 가장 느린 속도로
                 cmd, _ = safety_filter((float(away[0]), float(away[1]), 0.0), pts, self.p.robot_half_len,
                                        self.p.robot_half_w, self.p.safety_margin)
                 self.reason = "돌 공간 부족 — 조금 비켜서 다시 회전"
@@ -600,8 +636,12 @@ class PatrolBrain:
             for sm, mid in self.mid_marker.get(self.seg_i, []):
                 if (self.lap, self.seg_i, mid) not in self.mark_done and s >= sm:
                     self.mark_done.add((self.lap, self.seg_i, mid))
-                    if s > sm + 1.0 or abs(e) > 0.6:           # 회피하느라 이미 지나쳤거나 줄에서 벗어나 있음: 돌아봐도 안 보이니 이번엔 건너뜀
-                        self._ev(event="MARKER_SKIPPED", marker=mid); continue
+                    if 1.0 < s - sm <= self.p.mark_late and abs(e) <= self.p.mark_late_e:
+                        self.ctx = {"mid": mid, "sm": float(sm), "t0": now, "s0": float(s)}
+                        self._go("MARK_REVERSE", now, f"지나친 기둥 마커 {mid} 로 뒤로 이동")
+                        return (0.0, 0.0, 0.0)
+                    if s > sm + self.p.mark_late or abs(e) > self.p.mark_late_e:           # 회피하느라 이미 지나쳤거나 줄에서 벗어나 있음: 돌아봐도 안 보이니 이번엔 건너뜀
+                        self._ev(event="MARKER_SKIPPED", marker=mid, past=round(float(s - sm), 2), e=round(float(e), 2)); continue
                     self.ctx = {"mid": mid}
                     self._go("MARK_LOOK", now, f"가운데 기둥 마커 {mid} 확인")
                     return (0.0, 0.0, 0.0)
@@ -619,6 +659,8 @@ class PatrolBrain:
                 if s > sl["s"] + 1.0:                       # 이미 많이 지나친 칸 (회피 등): 이번 바퀴는 건너뜀
                     self.slot_looked.add(sl["id"]); self._ev(event="SLOT_SKIPPED", slot=sl["id"]); continue
                 if s >= sl["s"] - self.p.slot_lead:
+                    if (self.lap, sl["id"]) in getattr(self, "_turn_blocked", set()):
+                        continue                            # 방금 장애물 때문에 못 돈 칸: 지나간 뒤(1 m)에 뒤로 걸어와 다시 봄
                     if self._slot_begin(sl, s, pose, pts, now):
                         return (0.0, 0.0, 0.0)
                     continue
@@ -710,6 +752,45 @@ class PatrolBrain:
             self.ctx = {}; self._go("WALK", now, "순찰 계속")
             return (0.0, 0.0, 0.0)
         self.reason = f"지나친 칸 {sl['id']} 로 뒤로 이동 (남은 {left:.1f} m)"
+        vy = float(np.clip(-1.0 * e, -0.15, 0.15)) if abs(e) > 0.15 else 0.0
+        wz = float(np.clip(self.p.k_head * wrap(self.seg.yaw - pose[2]), -0.3, 0.3))
+        return (-self.p.slot_back_v, vy, wz)
+
+    def _st_mark_reverse(self, pose, pts, now):
+        """회피하느라 지나친 가운데 기둥 마커 앞까지 뒤로 걸음. 뒤가 막혔거나 오래 걸리면 그 자리에서 판단 (1 m 안이면 보고, 멀면 건너뜀)"""
+        c = self.ctx; s, e = self.seg.local(pose[0], pose[1])
+        rear = in_box(pts, -self.p.robot_half_len - self.p.slot_back_clear, -self.p.robot_half_len, -self.p.robot_half_w - 0.15, self.p.robot_half_w + 0.15)
+        left = s - c["sm"]; blocked = len(rear) > 0
+        if left <= 0.2 or blocked or now - c["t0"] > 20.0:
+            mid = c["mid"]
+            if left <= 1.6:                                  # 1.6 m 옆에서도 마커가 화면 안에 들어옴 (2.9 m 거리에서 약 29°)
+                self._ev(event="MARKER_REVISIT", marker=mid, back=round(c["s0"] - s, 2), blocked=bool(blocked))
+                self.ctx = {"mid": mid}
+                self._go("MARK_LOOK", now, f"가운데 기둥 마커 {mid} 확인")
+            else:
+                self._ev(event="MARKER_SKIPPED", marker=mid, past=round(float(left), 2), why="뒤가 막힘" if blocked else "시간 초과")
+                self.ctx = {}; self._go("WALK", now, "순찰 계속")
+            return (0.0, 0.0, 0.0)
+        self.reason = f"지나친 기둥 마커 {c['mid']} 로 뒤로 이동 (남은 {left:.1f} m)"
+        vy = float(np.clip(-1.0 * e, -0.15, 0.15)) if abs(e) > 0.15 else 0.0
+        wz = float(np.clip(self.p.k_head * wrap(self.seg.yaw - pose[2]), -0.3, 0.3))
+        return (-self.p.slot_back_v, vy, wz)
+
+    def _st_slot_retreat(self, pose, pts, now):
+        """칸 앞에서 돌 공간이 없을 때: 온 길로 조금 물러난 뒤 그 자리에서 칸을 봄 (뒤가 막혔거나 오래 걸리면 그만 물러남)"""
+        c = self.ctx; s, e = self.seg.local(pose[0], pose[1])
+        sl = next(z for z in self.seg.row.slots if z["id"] == c["sl"])
+        rear = in_box(pts, -self.p.robot_half_len - self.p.slot_back_clear, -self.p.robot_half_len, -self.p.robot_half_w - 0.15, self.p.robot_half_w + 0.15)
+        back = c["s0"] - s
+        if back >= self.p.slot_retreat or len(rear) > 0 or now - c["t0"] > 8.0:
+            if back >= 0.3 and self._slot_begin(sl, s, pose, pts, now, early=True):
+                self.ctx["retreated"] = True
+                return (0.0, 0.0, 0.0)
+            if back < 0.3:
+                self._ev(event="SLOT_SKIPPED", slot=sl["id"], why="돌 공간 부족 · 뒤도 막힘", back=round(float(back), 2))
+            self.ctx = {}; self._go("WALK", now, "순찰 계속")
+            return (0.0, 0.0, 0.0)
+        self.reason = f"칸 {sl['id']}: 돌 공간 부족 — 뒤로 물러나는 중 ({back:.1f}/{self.p.slot_retreat:.1f} m)"
         vy = float(np.clip(-1.0 * e, -0.15, 0.15)) if abs(e) > 0.15 else 0.0
         wz = float(np.clip(self.p.k_head * wrap(self.seg.yaw - pose[2]), -0.3, 0.3))
         return (-self.p.slot_back_v, vy, wz)
@@ -1051,14 +1132,50 @@ class PatrolBrain:
             if self.p.slot_check and self.p.plates:
                 rs = [v for k, v in self.slot_res.items() if k[0] == self.lap]
                 n_cars = sum(1 for v in rs if v["st"] in ("read", "unread")); n_read = sum(1 for v in rs if v["st"] == "read")
-            self._ev(event="LAP_DONE", cars=n_cars, read=n_read, seg="④", sound="lap" if (self.p.auto_next_lap and not self.going_home) else "done")
+            more = self.p.auto_next_lap and not self.going_home and not (self.p.max_laps > 0 and self.lap >= self.p.max_laps)
+            self._ev(event="LAP_DONE", cars=n_cars, read=n_read, seg="④", sound="lap" if more else "done")
             self.seg_i = 0
-            if self.p.auto_next_lap and not self.going_home:
-                self.lap += 1; self.cars = []; self.slot_checked = set(); self.slot_looked = set(); self._go("WALK", now, f"{self.lap}바퀴 시작")
-                self.events.append({"event": "LAP_START", "lap": self.lap})
+            if more and self.p.lap_rest > 0:
+                self._go("LAP_REST", now, f"{self.lap}바퀴 끝 — {self.p.lap_rest:.0f}초 뒤 다음 바퀴")
+            elif more:
+                self._next_lap(now)
             else:
                 self._go("DONE", now, f"{self.lap}바퀴 끝 — 시작 버튼 대기")
         return cmd
+
+    def _next_lap(self, now):
+        self.lap += 1; self.cars = []; self.slot_checked = set(); self.slot_looked = set(); self._go("WALK", now, f"{self.lap}바퀴 시작")
+        self.events.append({"event": "LAP_START", "lap": self.lap})
+
+    def _st_lap_rest(self, pose, pts, now):
+        if self.going_home:
+            self._go("DONE", now, f"{self.lap}바퀴 끝 — 시작 버튼 대기")
+        elif now - self.t_state >= self.p.lap_rest:
+            self._next_lap(now)
+        else:
+            self.reason = f"{self.lap}바퀴 끝 — {max(0.0, self.p.lap_rest - (now - self.t_state)):.0f}초 뒤 다음 바퀴"
+        return (0.0, 0.0, 0.0)
+
+    def _obst_note(self, pose, s, now, fd=0.8):
+        """장애물 때문에 피하거나 막혀 기다린 자리를 적어 두고, 앞 바퀴에도 같은 자리였으면 OBSTACLE_STILL 을 냄"""
+        mem = self.__dict__.setdefault("obst_mem", [])               # [(바퀴, 구간, s)]
+        if any(m[0] == self.lap and m[1] == self.seg_i and abs(m[2] - s) < 1.0 for m in mem):
+            return                                                   # 이번 바퀴에 이미 적은 자리 (회피를 다시 계획한 경우)
+        prev = self.p.obst_same_dist > 0 and any(m[0] == self.lap - 1 and m[1] == self.seg_i and abs(m[2] - s) < self.p.obst_same_dist for m in mem)
+        _, e = self.seg.local(pose[0], pose[1])
+        ox, oy = self.seg.world(float(s) + min(max(float(fd), 0.3), 1.0) + 0.25, float(e))      # 장애물 자리 (로봇 앞)
+        # 멈추기 전 8초 동안 그 근처에서 카메라(YOLO)가 잡은 이름. 판단은 LiDAR, 이름은 카메라
+        cls = [h[1] for h in getattr(self, "_obj_hist", []) if now - h[0] <= 8.0 and math.hypot(h[2] - float(ox), h[3] - float(oy)) < 2.5]
+        things = [c for c in cls if c and c != "person"]
+        if self.p.obst_skip_person and "person" in cls and not things:
+            self._ev(event="OBSTACLE_PERSON", x=round(float(ox), 2), y=round(float(oy), 2), sound="quiet")      # 사람만 보임 → 장애물로 안 적음
+            return
+        cam = max(set(things), key=things.count) if things else ""
+        mem.append((self.lap, self.seg_i, float(s)))
+        if prev:
+            self._ev(event="OBSTACLE_STILL", x=round(float(ox), 2), y=round(float(oy), 2), s=round(float(s), 1), cam=cam, cam_n=len(things), sound="obst")
+        else:
+            self._ev(event="OBSTACLE_FOUND", x=round(float(ox), 2), y=round(float(oy), 2), s=round(float(s), 1), cam=cam, cam_n=len(things), sound="quiet")      # 대시보드에만 (음성 없음)
 
     # ----- 장애물 -----
     def _st_stop_wait(self, pose, pts, now):
@@ -1115,9 +1232,11 @@ class PatrolBrain:
             self.ctx = {"shift": tgt_e, "side": side, "s0": s, "e0": e}
             self._go("AVOID_SHIFT", now, f"{'왼쪽' if side > 0 else '오른쪽'}으로 회피")
             self._ev(event="AVOID_LEFT" if side > 0 else "AVOID_RIGHT", shift=round(shift, 2))
+            self._obst_note(pose, s, now, fd)
             return (0.0, 0.0, 0.0)
         if self.ctx.get("blocked_ev", -99) < now - 30:
             self._ev(event="PATH_BLOCKED", x=round(pose[0], 2), y=round(pose[1], 2)); self.ctx["blocked_ev"] = now
+            self._obst_note(pose, s, now, fd)
         self.t_state = now - self.p.wait_before_avoid + self.p.blocked_retry
         self.reason = "경로 막힘 (피할 공간 부족) — 대기"
         return (0.0, 0.0, 0.0)
@@ -1362,6 +1481,9 @@ class PatrolBrain:
                 c["oxy"] = (float(ox), float(oy)); c["xy"] = (round(float(ox), 2), round(float(oy), 2))
                 if o.get("plate") and o.get("valid"):
                     c["votes"][o["plate"]] = c["votes"].get(o["plate"], 0) + 1
+        if (not c["seen"] and self.p.slot_lidar_seen > 0 and (c.get("lidar") or 0) >= self.p.slot_lidar_seen
+                and ((c.get("cam") or 0) > 0 or c.get("out") or c.get("seen_n"))):      # 카메라에 아무것도 안 잡힌 칸은 LiDAR 만으로 '차 있음'이라 하지 않음 (벽·받침대 점일 수 있음)
+            c["seen"] = True; c["by_lidar"] = True        # LiDAR 에 물체가 뚜렷함 → 빈자리로 말하지 않음
         best = max(c["votes"], key=c["votes"].get) if c["votes"] else None
         n = c["votes"].get(best, 0) if best else 0
         sl0 = next(z for z in self.seg.row.slots if z["id"] == c["slot"])
@@ -1370,7 +1492,7 @@ class PatrolBrain:
         if n >= self.p.slot_votes or (best and dt > self.p.slot_settle + self.p.slot_read):
             self._ev(event="PLATE_READ", plate=best, votes=n, look_s=round(dt, 1), x=xy[0], y=xy[1], how="slot", slot=c["slot"], cam=c.get("cam"), lidar=c.get("lidar"), far=c.get("far")); done = f"판독 {best}"; res = {"st": "read", "plate": best, "oxy": c.get("oxy")}
         elif c["seen"] and dt > self.p.slot_settle + self.p.slot_read:
-            self._ev(event="PLATE_UNREADABLE", x=xy[0], y=xy[1], slot=c["slot"], sound="unread", votes=dict(c["votes"]), ignored=c.get("out", [])); done = "차는 있는데 번호판 못 읽음"; res = {"st": "unread"}
+            self._ev(event="PLATE_UNREADABLE", x=xy[0], y=xy[1], slot=c["slot"], sound="unread", votes=dict(c["votes"]), ignored=c.get("out", []), by_lidar=bool(c.get("by_lidar")), lidar=c.get("lidar")); done = "차는 있는데 번호판 못 읽음"; res = {"st": "unread"}
         elif not c["seen"] and dt > self.p.slot_settle + self.p.slot_look:
             self._ev(event="SLOT_EMPTY", slot=c["slot"], ignored=c.get("out", []), cam=c.get("cam"), lidar=c.get("lidar"), far=c.get("far")); done = "빈 칸"; res = {"st": "empty"}
         if done:
@@ -1378,12 +1500,13 @@ class PatrolBrain:
             nx = next((z for z in self.seg.row.slots if z["id"] not in self.slot_looked and 0.5 < z["s"] - sl0["s"] < self.seg.row.slot_w + 1.2), None)
             if nx is not None and not c.get("early"):
                 clear = c.get("nb", 0) == 0 and dt >= self.p.slot_settle + 0.5
-                use = bool(clear and self.p.slot_skip_next)
+                nx_hid = self.p.slot_behind_pillar and any(0 < nx["s"] - pl["s"] < self.seg.row.slot_w for pl in self.seg.row.pillars)      # 2026-12-18 실물: 기둥 뒤 ①-4 를 ①-3 에서 엿보고 빈자리로 잘못 말함 → 기둥 뒤 칸은 엿보기로 건너뛰지 않고 가서 봄
+                use = bool(clear and self.p.slot_skip_next and not nx_hid)
                 self._ev(event="SLOT_NEXT", slot=nx["id"], seen_from=c["slot"], clear=bool(clear), n=c.get("nb", 0), applied=use)
                 if use:
                     self.slot_looked.add(nx["id"]); self.slot_res[(self.lap, nx["id"])] = {"st": "clear"}
                     self._ev(event="SLOT_CLEAR", slot=nx["id"], how="next")
-                elif self.p.slot_peek:
+                elif self.p.slot_peek and not nx_hid:
                     aim = self.seg.world(nx["s"]) - self.seg.left * (self.seg.row.offset + self.p.slot_peek_in)
                     c["peek"] = {"id": nx["id"], "yaw": math.atan2(float(aim[1]) - pose[1], float(aim[0]) - pose[0])}
             if c.get("peek"):

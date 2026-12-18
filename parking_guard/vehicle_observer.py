@@ -277,12 +277,18 @@ class VehicleObserver(Node):
         import cv2
         out = rgb.copy()
         boxes = {tuple(o["car_box"]): o for o in obs}
+        order, cnt = {}, {}                                   # 같은 이름끼리 화면 왼쪽부터 1, 2, 3 (car 1, car 2, person 1 …)
+        for r in sorted(results, key=lambda r: r["car_box"][0]):
+            k = str(r.get("car_class") or "car"); cnt[k] = cnt.get(k, 0) + 1; order[id(r)] = cnt[k]
         for r in results:
             o = boxes.get(tuple(r["car_box"]))
             col = (255, 60, 60) if o and o.get("in_aisle") else (80, 200, 255)
             x1, y1, x2, y2 = r["car_box"]
             cv2.rectangle(out, (x1, y1), (x2, y2), col, 2)
-            label = ((o.get("cls", "") if o and o["kind"] == "object" else "AISLE") if o and o.get("in_aisle", True) else (o.get("zone_kind") or "out") if o else "out") + (f" {o['x']:.1f},{o['y']:.1f}" if o else " no-pos")
+            # 2026-12-18 사용자: 'slot' 만 나와서 무엇을 잡은 건지 모르겠음 → YOLO 이름 + 화면 왼쪽부터 번호 (car 1, car 2 …). 통로에 있으면 뒤에 AISLE
+            what = str((o.get("cls") if o else None) or r.get("car_class") or "car")
+            what = "plate" if what == "none" else what          # 차 없이 번호판 모양만 잡힌 것
+            label = f"{what} {order[id(r)]}" + (" AISLE" if o and o.get("in_aisle") else "")
             if o and o.get("gap_m") is not None:
                 label += f" gap {o['gap_m']:.1f}m {o['grade']}"
             cv2.putText(out, label, (x1, max(15, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, col, 2)

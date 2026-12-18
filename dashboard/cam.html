@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>로봇 카메라 — 차·번호판 인식</title>
+<title>로봇 카메라 · LiDAR — 차·번호판 인식</title>
 <style>
 html,body{margin:0;height:100%;background:#0f1218;color:#e5e7eb;font-family:system-ui,"Noto Sans KR",sans-serif}
 body{display:flex;flex-direction:column}
@@ -9,17 +9,23 @@ h1{font-size:19px;margin:0;font-weight:700}
 .pill{padding:5px 12px;border:1px solid #2f3644;border-radius:8px;background:#1f2430;font-size:16px;white-space:nowrap}
 .pill b{font-variant-numeric:tabular-nums}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;background:#f59e0b}
-main{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
-img{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain;display:none}
+main{flex:0 0 auto;min-height:120px;display:flex;align-items:center;justify-content:center;position:relative;background:#000}      /* 카메라 칸은 사진 높이만큼만 (위아래 검은 띠 없이), 나머지는 LiDAR */
+#lidar{flex:1;min-height:180px;display:flex;flex-direction:column;border-top:1px solid #2a303c}
+#lidar .cap{padding:6px 18px;background:#171b23;font-size:14px;color:#94a3b8;border-bottom:1px solid #2a303c}
+#lidar iframe{flex:1;min-height:0;width:100%;border:0;background:#1c2028}
+img{width:100%;height:auto;max-height:62vh;object-fit:contain;display:none}
 #none{position:absolute;color:#94a3b8;font-size:18px;text-align:center;line-height:1.7}
 footer{padding:8px 18px;background:#171b23;border-top:1px solid #2a303c;font-size:14px;color:#94a3b8}
 </style></head><body>
-<header><h1>로봇 카메라</h1><span class="pill"><span class="dot" id="dot"></span><span id="st">연결 대기</span></span>
+<header><h1>로봇 카메라 · LiDAR</h1><span class="pill"><span class="dot" id="dot"></span><span id="st">연결 대기</span></span>
 <span class="pill" id="why" hidden></span><span class="pill" id="last" hidden></span></header>
 <main><img id="v" alt="로봇 카메라 화면 (차·번호판 인식 상자)"><div id="none">카메라 화면을 기다리는 중<br>로봇 연결과 차 인식 프로그램이 켜져 있어야 합니다</div></main>
+<section id="lidar" aria-label="LiDAR 화면"><div class="cap">LiDAR — 로봇 주변 2.2 m · 끌어서 돌리기 · 휠로 확대 · 색은 높이 (0 → 1.5 m)</div><iframe id="lf" title="LiDAR 로 본 로봇 주변"></iframe></section>
 <footer>초록 상자 = 차, 작은 상자 = 번호판. 인식 프로그램이 그린 화면을 그대로 보여 줍니다.</footer>
 <script>
 const $ = i => document.getElementById(i), v = $('v');
+// 아래 칸: 대시보드의 '로봇 시야'(LiDAR)만 끼워 넣음. 2026-12-18 사용자: 카메라 위, LiDAR 아래로 한 페이지에
+$('lf').src = '/?only=lidar' + (location.search ? '&' + location.search.slice(1) : '');
 // 사진을 한 장씩 이어서 받아 옴 (한 장이 다 뜨면 바로 다음 장 → 초당 8장쯤)
 let okT = 0;
 const next = () => { v.src = '/api/cam.jpg?t=' + Date.now(); };

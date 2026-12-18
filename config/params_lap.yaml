@@ -30,6 +30,8 @@ lap_tracker:
     car_pass_width: 2.5
     lap_event_topic: /patrol/event
     lap_event_name: LAP_COMPLETE
+    aisle_track: false                  # 2026-12-18: 통로 차량(불법주차) 기록 끔 — 실물에서 35건이 전부 잘못 기록. 시연 장애물은 상자만
+    front_alert: false                  # 2026-12-18: '차 앞 물체' 알림 끔 — 물체 없는데 알림. 상자에 가려 번호판이 안 보이면 '번호판 못 읽음'으로만
     lap_period_sec: 0.0                 # >0 이면 이 주기마다 자동으로 회차 끝 처리
     map_frame: aisle                    # rviz 마커 프레임 (지도 없이 돌 때 aisle)
 
@@ -81,7 +83,9 @@ patrol_node:  # 시험용: 첫 꼭짓점(B)에서 일시정지
     api_stopmove: 1003
     api_avoid_switch: 1001              # 내장 장애물 회피 on/off (rt/api/obstacles_avoid/request)
     disable_builtin_avoid: true
-    auto_next_lap: false                # true 면 한 바퀴 끝나고 바로 다음 바퀴
+    auto_next_lap: true                 # true 면 한 바퀴 끝나고 바로 다음 바퀴 (2026-12-18 사용자: 자동으로 이어지게)
+    p_lap_rest: 5.0                     # 2회로 넘어가기 전 출발점에서 5초 서 있다가 시작 음성 + 출발 (2026-12-18 사용자)
+    p_max_laps: 2                       # 이어서 도는 바퀴 수. 2회까지 돌고 멈춤 (0 이면 멈출 때까지 계속)
     # 순찰 두뇌 (patrol_logic.PatrolParams)
     p_v_walk: 0.50                      # 직진 m/s (2026-12-05 실물 시험으로 정함)
     p_v_slow: 0.3                       # 0.3 아래 명령으로는 로봇이 제대로 못 걸음
@@ -117,6 +121,8 @@ patrol_node:  # 시험용: 첫 꼭짓점(B)에서 일시정지
 
 dashboard_server:
   ros__parameters:
+    open_camera: false                  # 2026-12-18: 카메라 창을 따로 띄우지 않음 (대시보드 한 페이지 왼쪽에 카메라+LiDAR 가 같이 나옴)
+    camera_seen: false                  # 2026-12-18: 카메라가 어림한 차 위치는 화면에 안 씀 (통로 '미판독' 표시, 판독 대수 부풀림). 칸 결과 + 통로 장애물만
     port: 8080
     host: 127.0.0.1                     # 이 노트북에서만. 폰으로 보려면 0.0.0.0 (실행 로그에 나오는 ?key= 주소로)
     cmd_topic: /go2/key_cmd_vel         # 비상정지 때 여기로 0 속도를 직접 보냄

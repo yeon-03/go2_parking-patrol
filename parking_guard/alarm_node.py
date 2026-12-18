@@ -49,9 +49,11 @@ SOUND_MAP = {"CONFIRM": "bark", "STILL": "bark", "OBJECT_IN_FRONT": "beep2", "AP
              "LAP_START": "chime", "LAP_DONE": "done", "UNREGISTERED": "unreg", "SLOT_EMPTY": "empty"}
 # 음성 안내 (voice: true 일 때 노트북 스피커로, spd-say 사용). sounds_dir 에 <소리 이름>.wav 가 있으면 그 파일이 우선
 VOICE = {"chime": "순찰을 시작합니다", "done": "순찰을 종료합니다", "unreg": "미등록된 차량입니다", "reg": "등록된 차량입니다",
-         "unread": "번호판을 확인하지 못했습니다", "empty": "비어 있는 자리입니다"}
+         "unread": "번호판을 확인하지 못했습니다", "empty": "비어 있는 자리입니다",
+         "obst": "통로 점유가 확인되었습니다. 관리실에 알림을 전송합니다"}      # 2026-12-18: 앞 바퀴에 피해 간 장애물이 같은 자리에 또 있을 때
 _KO = ["", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구", "십", "십일", "십이"]      # "3번"이라고 쓰면 "세 번"으로 읽음 → 글자로
 VOICE.update({f"empty{k}": f"{_KO[k]}번, 빈자리입니다" for k in range(1, 13)})
+VOICE.update({f"unreg{k}": f"{_KO[k]}번, 미등록된 차량입니다" for k in range(1, 13)})      # 2026-12-18 사용자: 미등록도 칸 번호를 같이 말함
 VOICE.update({f"empty{k}_{k + 1}": f"{_KO[k]}번, {_KO[k + 1]}번, 빈자리입니다" for k in range(1, 12) if k != 6})      # 옆 칸까지 같이 비었을 때
 FORWARD = {"UNREGISTERED", "PLATE_CHECK", "SOFTWARE_ERROR", "PLATE_BLOCKED", "PATH_BLOCKED", "PLATE_UNREADABLE", "PLATE_TIMEOUT", "LINK_LOST", "LAP_START", "LAP_DONE"}
 
@@ -62,7 +64,7 @@ class AlarmNode(Node):
         P = self.declare_parameter
         P("alert_kinds", ["CONFIRM", "STILL"]); P("event_kinds", ["CONFIRM", "STILL", "RESOLVED"])
         P("sound_file", ""); P("sound_kind", "bark"); P("seconds", 5.0); P("sample_rate", 44100)
-        P("volume", 0.9); P("chunk_size", 16384); P("chunk_interval", 0.15); P("cooldown_sec", 20.0)
+        P("volume", 0.9); P("chunk_size", 16384); P("chunk_interval", 0.15); P("voice_gap", 1.0); P("cooldown_sec", 20.0)
         P("event_topic", "/patrol/event"); P("log_dir", os.path.expanduser("~/parking_guard_logs"))
         P("sounds_dir", ""); P("sound_map", ""); P("local_speaker", False); P("voice", False); P("robot_speaker_link", False); P("voice_lines", ""); P("voice_rate", -15); P("event_cooldown_sec", 3.0)
         P("lap_times", ["10:00", "10:30"])      # 회차별로 말할 시각 (1회, 2회, ...). 날짜는 그날 날짜. 없는 회차는 지금 시각을 30분 단위로
@@ -162,6 +164,8 @@ class AlarmNode(Node):
                 self.get_logger().warn(f"시작 음성 만들기 실패 → 기본 음성으로: {e!r}")
             if name not in self.sounds:
                 name = "chime"
+        if name.startswith("unreg") and name[5:].isdigit() and name not in self.file_sounds:
+            name = "unreg"                       # 칸 번호 음성 파일이 없으면 번호 없이 말함
         if name not in self.sounds:
             return
         now = time.time()
@@ -189,7 +193,9 @@ class AlarmNode(Node):
                 with self._playing:
                     for i, (api, p) in enumerate(build_audio_requests(wav, self.chunk_size)):
                         self._send(api, p); time.sleep(0.1 if i == 0 else self.chunk_interval)
-                    time.sleep(wav_duration(wav) + 0.3); self._send(API_STOP, "")
+                    # 2026-12-18 실물: "일번, 미등록…" 바로 뒤에 "이번, 빈자리…" 가 붙으면 말이 꼬이거나 빨라짐 → 한 문장이 끝난 뒤 voice_gap 초 쉬고 다음 문장
+                    gap = max(0.0, float(self.get_parameter("voice_gap").value))
+                    time.sleep(wav_duration(wav) + 0.3 + gap * 0.6); self._send(API_STOP, ""); time.sleep(gap * 0.4)
             self._local_play(wav)
 
     def _local_play(self, wav):

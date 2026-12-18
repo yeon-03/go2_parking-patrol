@@ -54,6 +54,7 @@ class DashboardNode(Node):
         P("evidence_dir", os.path.expanduser("~/parking_guard_logs/evidence"))
         P("image_topic", "/camera/image_raw/compressed"); P("cloud_topic", "/go2/cloud_near"); P("battery_topic", "")
         P("cmd_topic", "/go2/key_cmd_vel"); P("access_key", "")
+        P("camera_seen", True)       # False: 카메라가 어림한 차 위치(지도의 '미판독' 표시·판독 대수)를 화면에 안 씀. 칸 결과와 통로 장애물만 보여 줌 (2026-12-18 사용자)
         P("min_camera_fps", 3.0); P("min_lidar_hz", 3.0); P("min_battery", 25.0); P("robot_name", "Go2-01")
         g = lambda n: self.get_parameter(n).value
         self.g = g
@@ -165,6 +166,9 @@ class DashboardNode(Node):
         if d.get("robot") and time.time() - self.patrol_t > 2:
             self.robot = d["robot"]
         with self.lock:
+            objs = [o for o in d.get("observations", []) if o.get("kind") == "object" or o.get("in_aisle")]
+            if objs:
+                self._objs = (time.time(), objs)          # 통로 장애물 알림에 YOLO 이름을 붙일 때 씀
             for o in d.get("observations", []):
                 if o.get("kind", "vehicle") != "vehicle":
                     continue
@@ -209,6 +213,34 @@ class DashboardNode(Node):
                 best = (d, sg["name"])
         return best[1]
 
+    def _obst_extra(self, x, y, cam=None):
+        """통로 장애물 알림용: 지금 카메라 사진을 증거 폴더에 저장하고, 그 근처에서 YOLO 가 잡은 물체 이름을 돌려줌 (LiDAR 로 멈춤, 화면 표시는 카메라로)"""
+        path, label = "", ""
+        try:
+            jpg = self._cam_frame() if hasattr(self, "_cam_frame") else (self.dbg_jpg or self.cam_jpg)
+            if jpg:
+                d = self.g("evidence_dir"); os.makedirs(d, exist_ok=True)
+                path = os.path.join(d, time.strftime("%Y%m%d_%H%M%S") + "_obstacle.jpg")
+                with open(path, "wb") as f:
+                    f.write(jpg)
+        except Exception:
+            path = ""
+        t, objs = getattr(self, "_objs", (0.0, []))
+        if time.time() - t < 3.0:
+            # 물체(상자는 주로 suitcase 로 잡힘)를 먼저, 없으면 통로에 있는 것으로 잡힌 차량. 사람은 맨 뒤 (옆에 서 있는 사람이 잡히기 쉬움)
+            KO = {"suitcase": "적재물", "backpack": "적재물", "handbag": "적재물", "chair": "적재물", "bench": "적재물", "potted plant": "적재물",
+                  "bottle": "적재물", "tv": "적재물", "car": "차량", "truck": "차량", "bus": "차량", "motorcycle": "차량", "person": "사람"}
+            near = sorted(((1 if KO.get(str(o.get("cls") or "")) == "사람" else 0), 0 if o.get("kind") == "object" else 1,
+                           abs(o.get("x", 0) - x) + abs(o.get("y", 0) - y), str(o.get("cls") or "")) for o in objs
+                          if abs(o.get("x", 0) - x) + abs(o.get("y", 0) - y) < (3.0 if o.get("kind") == "object" else 1.5))
+            if near:
+                label = KO.get(near[0][3], "물체") + f" · YOLO {near[0][3]}"
+            if cam:                                   # 순찰 프로그램이 멈추기 전 8초 동안 모은 이름이 있으면 그것을 씀 (한 장만 보는 것보다 안정적)
+                label = KO.get(cam, "물체") + f" · YOLO {cam}"
+        elif cam:
+            label = {"suitcase": "적재물", "backpack": "적재물", "handbag": "적재물", "chair": "적재물", "bench": "적재물", "car": "차량", "truck": "차량", "bus": "차량"}.get(cam, "물체") + f" · YOLO {cam}"
+        return path, label
+
     def _img(self, path):
         return ("/evidence/" + os.path.basename(path)) if path else ""
 
@@ -242,6 +274,19 @@ class DashboardNode(Node):
             elif k in ("PLATE_UNREADABLE", "PLATE_TIMEOUT", "PLATE_SKIPPED", "PLATE_NO_ACCESS"):
                 self.reads.appendleft({"t": time.strftime("%H:%M:%S"), "lap": e.get("lap"), "seg": e.get("seg"),
                                        "plate": "", "x": e.get("x"), "y": e.get("y"), "res": "fail"})
+            elif k == "OBSTACLE_FOUND":            # 1회: 통로에서 피해 간 장애물 (지도 표시 + 알림, 음성 없음)
+                img_, lab_ = self._obst_extra(e.get("x", 0), e.get("y", 0), e.get("cam"))
+                self.obstacles = getattr(self, "obstacles", []) + [{"x": e.get("x", 0), "y": e.get("y", 0), "lap": e.get("lap"), "still": False, "cls": lab_.split(" · ")[0] if lab_ else ""}]
+                self._alert(k, "amb", "통로 장애물 발견", "", e.get("x", 0), e.get("y", 0),
+                            f"{e.get('seg', '')} 구간 — 장애물을 피해 지나감. 다음 순찰에도 있으면 통로 점유로 알림" + (f" (카메라: {lab_})" if lab_ else " (카메라: 물체 이름 못 붙임)"), image=img_)
+            elif k == "OBSTACLE_STILL":
+                img_, lab_ = self._obst_extra(e.get("x", 0), e.get("y", 0), e.get("cam"))
+                obs_ = getattr(self, "obstacles", [])
+                o_ = next((o for o in obs_ if abs(o["x"] - e.get("x", 0)) < 2.0 and abs(o["y"] - e.get("y", 0)) < 2.0), None)
+                if o_: o_.update(still=True, lap=e.get("lap"))
+                else: self.obstacles = obs_ + [{"x": e.get("x", 0), "y": e.get("y", 0), "lap": e.get("lap"), "still": True}]
+                self._alert(k, "red", "통로 점유 확인 (적재물·차량)", "", e.get("x", 0), e.get("y", 0),
+                            f"{e.get('seg', '')} 구간 — {int(e.get('lap') or 0) - 1}회에 이어 {e.get('lap')}회에도 같은 자리에 적재물 또는 차량 — 확인 필요")
             elif k == "PATH_BLOCKED":
                 self._alert(k, "amb", "경로 막힘", "", e.get("x", 0), e.get("y", 0), "왼쪽 회피 공간 없음 — 로봇 대기 중")
             elif k == "LINK_LOST":
@@ -262,7 +307,7 @@ class DashboardNode(Node):
             return
         with self.lock:
             if d.get("reset"):
-                self.alerts = []; self.reads.clear(); self.seen = {}; self.slots = {}; self.laps_done = []
+                self.alerts = []; self.reads.clear(); self.seen = {}; self.slots = {}; self.laps_done = []; self.obstacles = []
                 return
             for c in d.get("changes", []):
                 self.changes.appendleft({**c, "lap": d.get("lap"), "t": time.strftime("%H:%M:%S")})
@@ -320,15 +365,17 @@ class DashboardNode(Node):
     def state(self):
         with self.lock:
             ck = self.checks()
-            seen = list(self.seen.values())
+            seen = list(self.seen.values()) if self.g("camera_seen") else []
+            sl = [v for v in self.slots.values() if v.get("st") in ("read", "unread")]
+            cars, nread = (len(sl), len([v for v in sl if v["st"] == "read"])) if self.slots else (
+                len([s for s in seen if s["zone"] == "slot"]), len([s for s in seen if s["zone"] == "slot" and s["plate"]]))
             durs = [b - a for a, b in zip([self.started] + self.laps_done, self.laps_done)]
             return {"now": time.time(), "robot_name": self.g("robot_name"), "site": self.site, "robot": self.robot,
                     "patrol": self.patrol, "checks": ck, "can_start": all(c["ok"] for c in ck),
                     "alerts": self.alerts[:60], "reads": list(self.reads)[:12], "notices": list(self.notices)[:40],
-                    "tracks": self.tracks, "origin": self.origin, "seen": seen, "slots": self.slots, "registry": self.registry,
+                    "tracks": self.tracks, "origin": self.origin, "seen": seen, "slots": self.slots, "obstacles": getattr(self, "obstacles", []), "registry": self.registry,
                     "candidates": sorted({r["plate"] for r in self.reads if r.get("plate")} - set(self.registry.get("plates", []))),
-                    "kpi": {"laps": len(self.laps_done), "cars": len([s for s in seen if s["zone"] == "slot"]),
-                            "read": len([s for s in seen if s["zone"] == "slot" and s["plate"]]),
+                    "kpi": {"laps": len(self.laps_done), "cars": cars, "read": nread,
                             "open": len([a for a in self.alerts if a["st"] == "new"]),
                             "lap_avg": round(sum(durs) / len(durs)) if durs else None,
                             "skip_min": (self.tracks or {}).get("skip_min", 0)}}
