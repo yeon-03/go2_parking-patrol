@@ -109,7 +109,7 @@ pip install ultralytics easyocr "numpy<2"        # NumPy 2.x 면 vehicle_observe
 cd ~/ros2_ws && colcon build --packages-select parking_guard && source install/setup.bash
 ```
 - 모델 파일: `yolov8n.pt` (차 검출), `parking_guard/plate/weights/` 의 2개 (번호판 검출·OCR).
-- 음성 파일(wav)은 저장소에 없습니다. `~/parking_guard_logs/sounds/` 에 `chime.wav`, `done.wav`, `unreg.wav`, `empty3.wav` … 처럼 이름을 맞춰 넣으면 그 소리가 납니다. 없으면 신호음이 납니다.
+- 음성 파일(wav)은 `sounds/` 에 있습니다. `mkdir -p ~/parking_guard_logs && cp -r sounds ~/parking_guard_logs/` 로 복사하면 그 소리가 납니다. 없으면 신호음이 납니다. 시작 음성의 날짜별 파일(`sounds/start/full_*.wav`)은 2026-12-23 까지만 있고, 그 뒤는 `tools/make_start_voice.py` 로 만듭니다 (없으면 조각 파일을 이어서 말함).
 - 등록 차량 목록은 대시보드의 '등록 차량'에서 넣습니다 (`~/parking_guard_logs/registered.json`).
 
 ## 6. 실행
