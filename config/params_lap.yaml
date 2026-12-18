@@ -35,6 +35,7 @@ lap_tracker:
 
 parking_alarm:
   ros__parameters:
+    lap_times: ["10:00", "10:30"]       # 시작 음성에서 말할 시각 (1회, 2회 순서). 날짜는 그날 날짜로 말함
     robot_speaker_link: true            # 로봇 스피커로 재생 (go2_link 의 /go2/audio_req, 2026-12-05 실물 확인). 안 되면 local_speaker: true 로 노트북에서
     voice: true                         # 음성 안내 (노트북 스피커): 순찰 시작/종료, 미등록·등록 차량, 번호판 확인 못 함
     alert_kinds: [CONFIRM, STILL]       # 소리 낼 판정
@@ -107,7 +108,6 @@ patrol_node:  # 시험용: 첫 꼭짓점(B)에서 일시정지
     p_w_turn: 1.0                       # 2026-12-11 사용자: 제자리 회전 0.6 → 0.9 rad/s (1초에 약 52도)
     p_slot_peek: true                   # 2026-12-11 사용자: 칸을 본 뒤 옆 칸을 살짝 더 돌아보고 비어 있으면 건너뜀
     p_slot_go_back: true                # 2026-12-11 사용자: 회피로 지나친 칸은 뒤로 걸어가 정면에서 다시 봄
-    p_slot_peek_back: false             # 2026-12-11 실물: 빈 칸 ①-5 를 '차 있음'으로 잘못 봄 → 끔 (사용자 요청)
     p_mark_across: false                # 2026-12-11 사용자(두 번 확인): 맞은편 마커는 안 봄. 11 볼 때 11 만, 14 볼 때 14 만
     p_mark_dist: true                   # 마커를 볼 때 거리도 맞춰 걷는 줄로 돌아옴 (맞은편 확인 대신)
     p_mark_with_slot: false             # 2026-12-11 사용자: 3번 칸 보기와 가운데 기둥 마커 보기는 따로 (기둥 앞에서 정면으로 봄)

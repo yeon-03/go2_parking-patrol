@@ -44,7 +44,8 @@ from .audio import AUDIO_TOPIC, API_STOP, TONES, build_audio_requests, synth_ala
 EVENT_NAME = {"CONFIRM": "ILLEGAL_PARKING", "STILL": "ILLEGAL_PARKING_STILL", "RESOLVED": "PARKING_RESOLVED",
               "OBJECT_IN_FRONT": "OBJECT_IN_FRONT", "FRONT_CLEARED": "OBJECT_IN_FRONT_CLEARED", "LAP_SUMMARY": "LAP_SUMMARY"}
 SOUND_MAP = {"CONFIRM": "bark", "STILL": "bark", "OBJECT_IN_FRONT": "beep2", "APPROACHING_VEHICLE": "beep",
-             "PLATE_BLOCKED": "beep2", "PATH_BLOCKED": "warn", "LINK_LOST": "warn", "SOFTWARE_ERROR": "warn", "START_REFUSED": "warn",
+             "PLATE_BLOCKED": "beep2", "PATH_BLOCKED": "warn", "AVOID_LEFT": "warn", "AVOID_RIGHT": "warn",      # 장애물을 피해 가기 시작할 때 경고음 (2026-12-12)
+             "LINK_LOST": "warn", "SOFTWARE_ERROR": "warn", "START_REFUSED": "warn",
              "LAP_START": "chime", "LAP_DONE": "done", "UNREGISTERED": "unreg", "SLOT_EMPTY": "empty"}
 # 음성 안내 (voice: true 일 때 노트북 스피커로, spd-say 사용). sounds_dir 에 <소리 이름>.wav 가 있으면 그 파일이 우선
 VOICE = {"chime": "순찰을 시작합니다", "done": "순찰을 종료합니다", "unreg": "미등록된 차량입니다", "reg": "등록된 차량입니다",
@@ -64,6 +65,7 @@ class AlarmNode(Node):
         P("volume", 0.9); P("chunk_size", 16384); P("chunk_interval", 0.15); P("cooldown_sec", 20.0)
         P("event_topic", "/patrol/event"); P("log_dir", os.path.expanduser("~/parking_guard_logs"))
         P("sounds_dir", ""); P("sound_map", ""); P("local_speaker", False); P("voice", False); P("robot_speaker_link", False); P("voice_lines", ""); P("voice_rate", -15); P("event_cooldown_sec", 3.0)
+        P("lap_times", ["10:00", "10:30"])      # 회차별로 말할 시각 (1회, 2회, ...). 날짜는 그날 날짜. 없는 회차는 지금 시각을 30분 단위로
         g = lambda n: self.get_parameter(n).value
         self.alert_kinds = set(g("alert_kinds")); self.event_kinds = set(g("event_kinds"))
         self.chunk_size = int(g("chunk_size")); self.chunk_interval = float(g("chunk_interval"))
@@ -150,6 +152,16 @@ class AlarmNode(Node):
 
     def say(self, key):
         name = self.sound_map.get(key, key)
+        if name.startswith("start") and name[5:].isdigit():            # "start2" = 2회 순찰 시작: 날짜·시각을 넣은 문장
+            try:
+                from .start_voice import build, sentence
+                lt = list(self.get_parameter("lap_times").value or []); wav = build(self.get_parameter("sounds_dir").value, int(name[5:]), lt)
+                if wav:
+                    self.sounds[name] = wav; self.file_sounds.add(name); self.get_logger().info("시작 음성: " + sentence(int(name[5:]), lt))
+            except Exception as e:
+                self.get_logger().warn(f"시작 음성 만들기 실패 → 기본 음성으로: {e!r}")
+            if name not in self.sounds:
+                name = "chime"
         if name not in self.sounds:
             return
         now = time.time()

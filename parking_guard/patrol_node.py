@@ -120,6 +120,7 @@ class PatrolNode(Node):
             from sensor_msgs.msg import Imu
             self.create_subscription(Imu, g("imu_topic"), self._on_imu, 50)
         self.state_pub = self.create_publisher(String, "/parking/patrol_state", 10)
+        self.viz_pub = self.create_publisher(String, "/parking/viz_points", 2); self._viz = None; self._viz_t = 0.0
         self.notice_pub = self.create_publisher(String, "/parking/notice", 20)
         self.event_pub = self.create_publisher(String, "/patrol/event", 10)
         self.sound_pub = self.create_publisher(String, "/parking/sound", 10)
@@ -317,6 +318,7 @@ class PatrolNode(Node):
         except Exception:
             return None                                     # 점 위치를 못 구함 = 앞을 못 보는 상태 (빈 점으로 넘기면 계속 걸음)
         P = transform_points(T_ac, c[1])
+        self._viz = P                                       # 대시보드 3D 화면용 (걸러내기 전의 점 전부)
         if self.get_parameter("ground_mode").value == "body":
             gz = float(T_ab[2, 3]) - float(self.get_parameter("body_height").value)
             self.zlo = gz + float(self.get_parameter("obstacle_z_min").value)
@@ -371,7 +373,7 @@ class PatrolNode(Node):
             why = "위치 끊김" if stale_pose else ("LiDAR 끊김" if stale_cloud else "LiDAR 좌표 변환 실패")
             if self.health.get("link") != why:
                 self.lidar_stats["stops"] += why == "LiDAR 끊김"
-                self._notice({"event": "LINK_LOST", "what": why, "sound": "warn"})
+                self._notice({"event": "LINK_LOST", "what": why, "sound": "quiet" if why == "위치 끊김" else "warn"})      # 위치 끊김은 소리 없이 (2026-12-12 사용자: 잠깐씩 끊길 때마다 울려서 시끄러움). 화면에는 그대로 표시
             self.health["link"] = why; self.brain.reason = f"{why} — 정지"
             return
         if self.health.get("link"):
@@ -410,6 +412,8 @@ class PatrolNode(Node):
 
     def _notice(self, e):
         e = dict(e); e.setdefault("stamp", time.time())
+        if e.get("event") == "LAP_START":
+            e.setdefault("sound", f"start{int(e.get('lap') or 1)}")      # 날짜·시각·회차를 말함 (alarm_node, 조각 파일이 없으면 기본 시작 음성)
         try:
             # 2026-12-11 사용자: 빈 칸은 "N번 비었습니다", 옆 칸도 같이 비었으면 "N번, M번 비었습니다" 한 번에 (칸 번호는 순찰 순서대로 1~12)
             ev = e.get("event"); pend = getattr(self, "_empty_pend", None)
@@ -441,6 +445,15 @@ class PatrolNode(Node):
         ok, why = self.ready()
         st.update(pose=self._pose, ready=ok, not_ready=why, health=self.health, stamp=time.time())
         self.state_pub.publish(String(data=json.dumps(st, ensure_ascii=False)))
+        try:                                                    # 대시보드 3D 화면용 LiDAR 점 (0.5초마다, 최대 700개, cm 정수)
+            V = self._viz
+            if V is not None and len(V) and time.time() - self._viz_t > 0.5:
+                self._viz_t = time.time(); V = V[:: max(1, len(V) // 700)]
+                gz = self.zlo - float(self.get_parameter("obstacle_z_min").value)
+                Q = np.round(np.column_stack([V[:, 0], V[:, 1], V[:, 2] - gz]) * 100).astype(int)
+                self.viz_pub.publish(String(data=json.dumps({"t": self._viz_t, "pts": Q.reshape(-1).tolist()})))
+        except Exception:
+            pass
 
 
 def main():

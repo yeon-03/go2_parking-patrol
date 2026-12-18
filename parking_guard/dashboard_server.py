@@ -50,7 +50,7 @@ class DashboardNode(Node):
     def __init__(self):
         super().__init__("dashboard_server")
         P = self.declare_parameter
-        P("port", 8080); P("host", "127.0.0.1"); P("open_browser", True); P("site_file", ""); P("web_dir", "")
+        P("port", 8080); P("host", "127.0.0.1"); P("open_browser", True); P("open_camera", True); P("site_file", ""); P("web_dir", "")
         P("evidence_dir", os.path.expanduser("~/parking_guard_logs/evidence"))
         P("image_topic", "/camera/image_raw/compressed"); P("cloud_topic", "/go2/cloud_near"); P("battery_topic", "")
         P("cmd_topic", "/go2/key_cmd_vel"); P("access_key", "")
@@ -68,7 +68,11 @@ class DashboardNode(Node):
         q = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT, history=HistoryPolicy.KEEP_LAST)
         from sensor_msgs.msg import CompressedImage
         self.create_subscription(CompressedImage if g("image_topic").endswith("compressed") else Image,
-                                 g("image_topic"), lambda m: self.cam.tick(), q)
+                                 g("image_topic"), self._on_img, q)
+        self.cam_jpg = None; self.viz = b'{"pts":[]}'; self.dbg_jpg = None; self.dbg_t = 0.0
+        # 차·번호판 상자가 그려진 영상 (vehicle_observer 의 /parking/debug_image) → 카메라 창(/cam.html)에 보여 줌
+        self.create_subscription(Image, "/parking/debug_image", self._on_dbg, 1)      # 큰 영상(약 3 MB)이라 best-effort 로는 조각이 빠져 안 들어옴 → reliable
+        self.create_subscription(String, "/parking/viz_points", self._on_viz, 2)
         self.create_subscription(PointCloud2, g("cloud_topic"), lambda m: self.lidar.tick(), q)
         self.create_subscription(String, "/parking/patrol_state", self._on_patrol, 10)
         self.create_subscription(String, "/parking/notice", self._on_notice, 50)
@@ -103,6 +107,37 @@ class DashboardNode(Node):
         self.create_timer(0.05, self._stop_tick)
 
     # ---------- 토픽 ----------
+    def _on_img(self, m):
+        self.cam.tick()
+        if hasattr(m, "format"):                               # 압축 영상(jpeg)만 화면에 보여 줌
+            self.cam_jpg = bytes(m.data)
+
+    def _on_dbg(self, m):
+        now = time.time()
+        if now - self.dbg_t < 0.12:                             # 초당 8장까지만
+            return
+        try:
+            import cv2
+            import numpy as np
+            ch = 3 if m.encoding in ("bgr8", "rgb8") else (1 if m.encoding == "mono8" else 0)
+            if not ch:
+                return
+            a = np.frombuffer(bytes(m.data), np.uint8).reshape(m.height, m.step // ch if ch == 1 else m.step // 3, ch)[:, :m.width]
+            if m.encoding == "rgb8":
+                a = a[:, :, ::-1]
+            ok, j = cv2.imencode(".jpg", a, [cv2.IMWRITE_JPEG_QUALITY, 80])
+            if ok:
+                self.dbg_jpg, self.dbg_t = j.tobytes(), now
+        except Exception:
+            pass
+
+    def frame(self):
+        """카메라 창에 보여 줄 최신 사진: 인식 상자가 그려진 것이 2초 안에 왔으면 그것, 아니면 카메라 원본."""
+        return self.dbg_jpg if self.dbg_jpg and time.time() - self.dbg_t < 2.0 else self.cam_jpg
+
+    def _on_viz(self, m):
+        self.viz = m.data.encode()
+
     def _json(self, m, attr):
         try:
             setattr(self, attr, json.loads(m.data))
@@ -357,6 +392,23 @@ def make_handler(node, web_dir):
             p = urlparse(self.path).path
             if p == "/api/state":
                 return self._send(200, node.state())
+            if p == "/api/viz":
+                return self._send(200, node.viz)
+            if p == "/api/cam.jpg":
+                f = node.frame()
+                return self._send(200, f, "image/jpeg") if f and len(f) > 100 else self._send(404, {"error": "없음"})
+            if p == "/cam.mjpg":                                 # 카메라 창용 이어 보내기 (창을 닫으면 끝남)
+                self.send_response(200); self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=f"); self.send_header("Cache-Control", "no-store"); self.end_headers()
+                last = None
+                try:
+                    for _ in range(36000):
+                        f = node.frame()
+                        if f and len(f) > 100 and f is not last:
+                            last = f; self.wfile.write(b"--f\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(f)).encode() + b"\r\n\r\n" + f + b"\r\n")
+                        time.sleep(0.1)
+                except Exception:
+                    pass
+                return
             if p.startswith("/evidence/"):
                 name = os.path.basename(unquote(p[len("/evidence/"):]))
                 f = os.path.join(node.g("evidence_dir"), name)
@@ -409,6 +461,8 @@ def main():
         # 실행하면 노트북 브라우저에 바로 띄움 (화면 없는 환경이면 조용히 넘어감)
         import webbrowser
         threading.Timer(1.5, lambda: webbrowser.open(f"http://localhost:{n.g('port')}")).start()
+        if n.g("open_camera"):                                  # 카메라(인식 상자) 창도 따로 띄움
+            threading.Timer(3.0, lambda: webbrowser.open_new(f"http://localhost:{n.g('port')}/cam.html")).start()
     try:
         rclpy.spin(n)
     except KeyboardInterrupt:

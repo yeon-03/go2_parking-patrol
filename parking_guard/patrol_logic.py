@@ -68,7 +68,6 @@ class PatrolParams:
     slot_back_v: float = 0.3
     slot_back_clear: float = 0.5         # 뒤로 갈 때 몸 뒤 이 거리 안에 뭐가 있으면 멈춤
     slot_back_wait: float = 15.0
-    slot_peek_back: bool = True          # 회피로 못 본 칸은 다음 칸에서 뒤쪽으로 살짝 돌아봐 판단
     slot_peek_in: float = 1.0            # 옆 칸의 주차선 안쪽 이 거리 지점을 겨눔
     slot_peek_w: float = 1.5             # 겨눈 방향에서 좌우 이 안의 차만 옆 칸 것으로 봄
     slot_peek_look: float = 1.2          # 이 시간 동안 차가 안 보이면 비어 있는 것
@@ -618,7 +617,7 @@ class PatrolBrain:
                     self._go("SLOT_REVERSE", now, f"지나친 칸 {sl['id']} 로 뒤로 이동")
                     return (0.0, 0.0, 0.0)
                 if s > sl["s"] + 1.0:                       # 이미 많이 지나친 칸 (회피 등): 이번 바퀴는 건너뜀
-                    self.slot_looked.add(sl["id"]); self._ev(event="SLOT_SKIPPED", slot=sl["id"]); self._missed = getattr(self, "_missed", set()) | {(self.lap, sl["id"])}; continue
+                    self.slot_looked.add(sl["id"]); self._ev(event="SLOT_SKIPPED", slot=sl["id"]); continue
                 if s >= sl["s"] - self.p.slot_lead:
                     if self._slot_begin(sl, s, pose, pts, now):
                         return (0.0, 0.0, 0.0)
@@ -1328,23 +1327,6 @@ class PatrolBrain:
                     pk["n"] += 1
                     if o.get("plate") and o.get("valid"):
                         pk.setdefault("votes", {})[o["plate"]] = pk.get("votes", {}).get(o["plate"], 0) + 1
-            if pk.get("back"):
-                # 2026-12-11 사용자: 회피 때문에 못 본 칸은 옆 칸에서 돌아봐서 판단
-                vt = pk.get("votes", {}); best = max(vt, key=vt.get) if vt else None
-                if (best and vt[best] >= self.p.slot_votes) or pt >= self.p.slot_settle + self.p.slot_peek_look + (1.5 if pk["n"] else 0.0):
-                    z = next(q for q in self.seg.row.slots if q["id"] == pk["id"]); xy = (round(float(z["center"][0]), 2), round(float(z["center"][1]), 2))
-                    getattr(self, "_missed", set()).discard((self.lap, pk["id"]))
-                    if best:
-                        self._ev(event="PLATE_READ", plate=best, votes=vt[best], x=xy[0], y=xy[1], how="peek_back", slot=pk["id"]); self.slot_res[(self.lap, pk["id"])] = {"st": "read", "plate": best}; msg = f"판독 {best}"
-                    elif pk["n"] >= 2:
-                        self._ev(event="PLATE_UNREADABLE", x=xy[0], y=xy[1], slot=pk["id"], sound="unread", how="peek_back"); self.slot_res[(self.lap, pk["id"])] = {"st": "unread"}; msg = "차는 있는데 번호판 못 읽음"
-                    else:
-                        self._ev(event="SLOT_EMPTY", slot=pk["id"], how="peek_back"); self.slot_res[(self.lap, pk["id"])] = {"st": "empty"}; msg = "빈 칸"
-                    if pk.get("then"):
-                        c["peek"] = pk["then"]; self.reason = f"못 본 칸 {pk['id']}: {msg}"
-                    else:
-                        self._go("SLOT_BACK", now, f"못 본 칸 {pk['id']}: {msg} — 길 방향으로 복귀")
-                return (0.0, 0.0, 0.0)
             if pk["n"] >= 2 or pt >= self.p.slot_settle + self.p.slot_peek_look:
                 clear = pk["n"] == 0
                 self._ev(event="SLOT_NEXT", slot=pk["id"], seen_from=c["slot"], clear=bool(clear), n=pk["n"], applied=bool(clear), how="peek")
@@ -1404,10 +1386,6 @@ class PatrolBrain:
                 elif self.p.slot_peek:
                     aim = self.seg.world(nx["s"]) - self.seg.left * (self.seg.row.offset + self.p.slot_peek_in)
                     c["peek"] = {"id": nx["id"], "yaw": math.atan2(float(aim[1]) - pose[1], float(aim[0]) - pose[0])}
-            pv = next((z for z in self.seg.row.slots if (self.lap, z["id"]) in getattr(self, "_missed", set()) and 0.5 < sl0["s"] - z["s"] < self.seg.row.slot_w + 1.2), None)
-            if pv is not None and self.p.slot_peek_back and not c.get("early"):
-                aim = self.seg.world(pv["s"]) - self.seg.left * (self.seg.row.offset + self.p.slot_peek_in)
-                c["peek"] = {"id": pv["id"], "back": True, "then": c.get("peek"), "yaw": math.atan2(float(aim[1]) - pose[1], float(aim[0]) - pose[0])}
             if c.get("peek"):
                 self.reason = f"칸 {c['slot']}: {done}"
                 return (0.0, 0.0, 0.0)

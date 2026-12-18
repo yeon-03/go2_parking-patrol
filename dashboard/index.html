@@ -116,6 +116,14 @@ td.r,th.r{text-align:right}
 .demo{display:flex;flex-wrap:wrap;gap:8px;padding:12px 18px;border-top:1px solid var(--line);margin-top:auto}
 .btn[disabled]{opacity:.45;cursor:not-allowed}
 .why{padding:0 18px 10px;color:var(--red);font-size:14px}
+.ck{position:relative}.ck summary{cursor:pointer;list-style:none}.ck summary::-webkit-details-marker{display:none}
+.ck summary.bad{background:var(--redbg);border-color:var(--red);color:var(--red);font-weight:700}
+.ckpop{position:absolute;z-index:30;top:calc(100% + 8px);left:0;min-width:340px;background:var(--pan);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.v3{position:relative;flex:1;min-height:320px;background:#1c2028}
+.v3 canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
+.v3 img{position:absolute;right:10px;bottom:10px;width:36%;max-width:300px;border:2px solid rgba(255,255,255,.75);border-radius:6px;display:none;background:#000}
+.v3leg{position:absolute;left:12px;bottom:10px;color:#cbd5e1;font-size:13px;display:flex;align-items:center;gap:8px}
+.v3leg i{width:70px;height:8px;border-radius:4px;background:linear-gradient(90deg,#3b82f6,#22c55e,#eab308,#ef4444)}
 .noimg{display:flex;align-items:center;justify-content:center;height:100%;color:#aaa;font-size:16px}
 .reel th,.reel td{padding:10px 12px}.reel td.res{white-space:nowrap}
 #bigStop{position:fixed;left:0;right:0;bottom:0;z-index:50;height:72px;border:0;border-top:3px solid #fff;
@@ -141,6 +149,8 @@ body{padding-bottom:84px}
   <span class="brand">주차장 순찰 관제</span>
   <span class="site" id="site">지하 주차장 · 출발점 A</span>
   <div class="stat" id="stat"></div>
+  <details class="ck" id="ckBox"><summary class="pill" id="ckSum">점검</summary>
+    <div class="ckpop"><ul class="chk num" id="chk"></ul><div class="why" id="why"></div></div></details>
   <div class="ctl">
     <button class="btn pri" id="bStart">순찰 시작</button>
     <button class="btn" id="bPause">일시정지</button>
@@ -187,11 +197,11 @@ main{grid-template-areas:"map det inbox" "reel chk kpi"!important;grid-template-
   </table></div>
   <div class="note" id="reelNote"></div>
 </section>
-<section class="pnl" style="grid-area:chk" aria-label="시작 전 점검">
-  <div class="ph">시작 전 점검 <small id="ckSum"></small></div>
-  <ul class="chk num" id="chk"></ul>
-  <div class="why" id="why"></div>
+<section class="pnl" style="grid-area:chk" aria-label="로봇 시야 3D 화면">
+  <div class="ph">로봇 시야 <small>LiDAR · 카메라 · 끌어서 돌리기 · 휠로 확대</small></div>
+  <div class="v3"><canvas id="v3"></canvas><img id="cam" alt="로봇 카메라 화면"><span class="v3leg num">LiDAR 높이 <i></i> 0 → 1.5 m</span></div>
   <div class="demo">
+    <button class="btn" id="bCam">카메라 창 열기</button>
     <button class="btn" data-c="test_sound">스피커 테스트</button>
     <button class="btn" data-c="set_origin">여기를 출발점으로</button>
     <button class="btn" data-c="skip30">시연: 30분 경과</button>
@@ -330,10 +340,64 @@ function drawBar() {
   $('banner').style.display = DEMO || failN > 2 ? 'block' : 'none';
   $('banner').textContent = DEMO ? '예시 데이터 화면 (로봇 연결 없음)' : '서버 응답 없음 — 노트북의 dashboard_server 확인';
 }
+let ckSeen = false, VZ = [], TR = [];
+const V3 = {az:-1.95, el:0.78, d:13};
+// 로봇 시야: RViz 처럼 LiDAR 점·로봇·주차 칸을 입체로 (받는 자료: /api/viz 의 점, 상태의 위치·칸 결과)
+function draw3d() {
+  const cv = $('v3'), bb = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; if (!bb.width || !S) return;
+  const W = Math.round(bb.width * dpr), H = Math.round(bb.height * dpr); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const g = cv.getContext('2d'); g.fillStyle = '#1c2028'; g.fillRect(0, 0, W, H);
+  const site = S.site, rb = S.robot && S.robot.length >= 2 ? S.robot : null, tx = rb ? rb[0] : 7.5, ty = rb ? rb[1] : 0.9, yaw = rb && rb.length > 2 ? rb[2] : 0;
+  if (rb && S.patrol && S.patrol.state && S.patrol.state !== 'IDLE') { const l = TR[TR.length - 1]; if (!l || Math.hypot(l[0] - tx, l[1] - ty) > 0.1) TR.push([tx, ty]); if (TR.length > 900) TR.shift(); }
+  if (S.patrol && S.patrol.state === 'IDLE' && TR.length) TR = [];
+  const ce = Math.cos(V3.el), ex = tx + V3.d * ce * Math.cos(V3.az), ey = ty + V3.d * ce * Math.sin(V3.az), ez = V3.d * Math.sin(V3.el);
+  let fx = tx - ex, fy = ty - ey, fz = 0.3 - ez; const fl = Math.hypot(fx, fy, fz); fx /= fl; fy /= fl; fz /= fl;
+  let rx = fy, ry = -fx; const rl = Math.hypot(rx, ry) || 1; rx /= rl; ry /= rl;
+  const ux = ry * fz, uy = -rx * fz, uz = rx * fy - ry * fx, F = Math.min(W, H * 1.6) * 0.95;
+  const P = (x, y, z) => { const dx = x - ex, dy = y - ey, dz = z - ez, zz = dx * fx + dy * fy + dz * fz; return zz < 0.3 ? null : [W / 2 + F * (dx * rx + dy * ry) / zz, H / 2 - F * (dx * ux + dy * uy + dz * uz) / zz, zz]; };
+  const line = (a, b, col, w, dash) => { const p = P(...a), q = P(...b); if (!p || !q) return; g.strokeStyle = col; g.lineWidth = w * dpr; g.setLineDash(dash ? dash.map(v => v * dpr) : []); g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); };
+  const text = (pt, t, col, size) => { const p = P(...pt); if (!p) return; g.font = `600 ${size * dpr}px system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; const w = g.measureText(t).width + 10 * dpr; g.fillStyle = 'rgba(15,18,24,.72)'; g.fillRect(p[0] - w / 2, p[1] - size * dpr * .75, w, size * dpr * 1.5); g.fillStyle = col; g.fillText(t, p[0], p[1]); };
+  for (let k = Math.floor(tx - 14); k <= tx + 14; k += 2) line([k, ty - 12, 0], [k, ty + 12, 0], 'rgba(255,255,255,.07)', 1);
+  for (let k = Math.floor(ty - 12); k <= ty + 12; k += 2) line([tx - 14, k, 0], [tx + 14, k, 0], 'rgba(255,255,255,.07)', 1);
+  const items = [], box = (cx, cy, z0, lx, ly, lz, rgb, a, th) => {
+    const c = Math.cos(th || 0), s = Math.sin(th || 0), V = [];
+    for (const z of [0, lz]) for (const [x, y] of [[-lx / 2, -ly / 2], [lx / 2, -ly / 2], [lx / 2, ly / 2], [-lx / 2, ly / 2]]) V.push([cx + x * c - y * s, cy + x * s + y * c, z0 + z]);
+    [[4, 5, 6, 7, 1], [0, 1, 5, 4, .72], [1, 2, 6, 5, .84], [2, 3, 7, 6, .72], [3, 0, 4, 7, .84]].forEach(f => { const q = f.slice(0, 4).map(i => P(...V[i])); if (q.some(v => !v || v[2] < 1.2)) return; items.push({z: q.reduce((m, v) => m + v[2], 0) / 4, q, col: `rgba(${rgb.map(v => Math.round(v * f[4])).join(',')},${a})`}); });
+  };
+  if (site) {
+    const cs = site.corners, ring = ['A', 'B', 'C', 'D', 'A'].map(k => cs[k]);
+    for (let i = 0; i < 4; i++) line([...ring[i], 0], [...ring[i + 1], 0], '#60a5fa', 1.6, [7, 5]);
+    ['A', 'B', 'C', 'D'].forEach(k => text([...cs[k], 0], k, '#93c5fd', 13));
+    let no = 0;
+    site.segments.forEach(sg => (sg.slots || []).forEach(z => {
+      no++; const q = z.polygon, st = (S.slots || {})[z.id] || {}, dir = Math.sign(q[2][1] - q[0][1]), y1 = q[0][1] + dir * 4.6, cx = (q[0][0] + q[1][0]) / 2;
+      line([q[0][0], q[0][1], 0], [q[0][0], y1, 0], 'rgba(255,255,255,.55)', 1.3); line([q[1][0], q[1][1], 0], [q[1][0], y1, 0], 'rgba(255,255,255,.55)', 1.3);
+      if (st.st === 'read') { box(cx, q[0][1] + dir * 2.65, 0.2, 1.8, 4.4, 1.25, st.reg === 'registered' ? [34, 160, 100] : [70, 120, 235], .78); text([cx, q[0][1] + dir * 2.4, 1.9], `${no}번 ${st.plate || ''}`, '#fff', 12); }
+      else text([cx, q[0][1] + dir * 2.4, 0.05], st.st === 'empty' ? `${no}번 빈자리` : `${no}`, st.st === 'empty' ? '#86efac' : '#94a3b8', 12);
+    }));
+    (site.markers || []).forEach(m => { const d = m.y > 0 ? 1 : -1; box(m.x, m.y + d * .3, 0, .6, .6, 2.4, [150, 156, 166], .5); box(m.x, m.y - d * .02, .25, .2, .03, .2, [250, 250, 250], 1); text([m.x, m.y, 2.75], `마커 ${m.id}`, '#fdba74', 11); });
+  }
+  for (let i = 1; i < TR.length; i++) line([...TR[i - 1], .02], [...TR[i], .02], '#facc15', 2);
+  if (rb) {
+    const hf = 39.5 * Math.PI / 180; [-hf, hf].forEach(a => line([tx, ty, .35], [tx + 3.4 * Math.cos(yaw + a), ty + 3.4 * Math.sin(yaw + a), .35], 'rgba(250,204,21,.6)', 1.2));
+    box(tx, ty, .28, .68, .3, .15, [225, 230, 238], 1, yaw); box(tx + .37 * Math.cos(yaw), ty + .37 * Math.sin(yaw), .28, .17, .2, .18, [250, 204, 21], 1, yaw);
+    [[.24, .13], [.24, -.13], [-.24, .13], [-.24, -.13]].forEach(([a, b]) => box(tx + a * Math.cos(yaw) - b * Math.sin(yaw), ty + a * Math.sin(yaw) + b * Math.cos(yaw), 0, .07, .07, .28, [90, 96, 108], 1, yaw));
+  }
+  for (let i = 0; i + 2 < VZ.length; i += 3) { const z = VZ[i + 2] / 100, p = P(VZ[i] / 100, VZ[i + 1] / 100, z); if (p) items.push({z: p[2], pt: p, h: Math.max(0, Math.min(1, z / 1.5))}); }
+  items.sort((a, b) => b.z - a.z);
+  for (const it of items) {
+    if (it.pt) { g.fillStyle = `hsl(${Math.round(220 - 220 * it.h)},90%,60%)`; const r = Math.max(1.4, 26 / it.pt[2]) * dpr * .5; g.fillRect(it.pt[0] - r, it.pt[1] - r, 2 * r, 2 * r); }
+    else { g.fillStyle = it.col; g.beginPath(); it.q.forEach((v, i) => i ? g.lineTo(v[0], v[1]) : g.moveTo(v[0], v[1])); g.closePath(); g.fill(); }
+  }
+  if (rb) text([tx, ty, .9], S.robot_name || 'Go2', '#fde68a', 12);
+  if (!VZ.length) { g.fillStyle = '#94a3b8'; g.font = `${13 * dpr}px system-ui,sans-serif`; g.textAlign = 'left'; g.fillText('LiDAR 점 없음', 12 * dpr, 20 * dpr); }
+}
 function drawChecks() {
   $('chk').innerHTML = S.checks.map(c => `<li><i style="background:${!c.ok ? 'var(--red)' : c.warn ? 'var(--amb)' : 'var(--grn)'}"></i><span>${esc(c.name)}</span><span class="v">${esc(c.val)}</span></li>`).join('');
-  const bad = S.checks.filter(c => !c.ok);
-  $('ckSum').textContent = bad.length ? `빨강 ${bad.length}개` : '모두 정상';
+  const bad = S.checks.filter(c => !c.ok), warn = S.checks.filter(c => c.ok && c.warn);
+  $('ckSum').innerHTML = `<span class="dot" style="background:${bad.length ? 'var(--red)' : warn.length ? 'var(--amb)' : 'var(--grn)'}"></span>` + (bad.length ? `점검 ${bad.length}개 실패 ▾` : `점검 정상 (${S.checks.length}) ▾`);
+  $('ckSum').classList.toggle('bad', bad.length > 0);
+  if (bad.length && !ckSeen) { $('ckBox').open = true; ckSeen = true; } if (!bad.length) ckSeen = false;
   $('why').textContent = bad.length ? '빨간 항목이 있어 순찰 시작이 잠겨 있어요' : '';
 }
 function drawAlerts() {
@@ -383,7 +447,7 @@ function drawReg() {
   $('candH').style.display = cand.length ? 'block' : 'none';
   $('regErr').textContent = R.error || '';
 }
-function render() { drawBar(); drawReg(); drawChecks(); drawAlerts(); drawDetail(); drawMap(); drawReel(); drawKpi(); }
+function render() { drawBar(); drawReg(); drawChecks(); drawAlerts(); drawDetail(); drawMap(); drawReel(); drawKpi(); draw3d(); }
 
 async function poll() {
   if (DEMO) { const keep = S && {a:S.alerts, r:S.registry, c:S.candidates}; S = demoState(); if (keep) { S.alerts = keep.a; S.registry = keep.r; S.candidates = keep.c; } render(); return; }
@@ -431,6 +495,20 @@ document.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', (
 $('alerts').addEventListener('click', e => { const b = e.target.closest('.al'); if (b) { sel = b.dataset.id; render(); } });
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => { filter = t.dataset.f; document.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-pressed', x === t)); drawAlerts(); }));
 setInterval(() => { $('clock').textContent = new Date().toTimeString().slice(0, 8); }, 1000);
+$('bCam').addEventListener('click', () => window.open('/cam.html', 'go2cam', 'width=1100,height=760'));
+{ const cv = $('v3'); let drag = null;
+  cv.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY, V3.az, V3.el]; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => { if (!drag) return; V3.az = drag[2] - (e.clientX - drag[0]) * .008; V3.el = Math.max(.15, Math.min(1.5, drag[3] + (e.clientY - drag[1]) * .006)); draw3d(); });
+  cv.addEventListener('pointerup', () => { drag = null; });
+  cv.addEventListener('wheel', e => { e.preventDefault(); V3.d = Math.max(3, Math.min(32, V3.d * (e.deltaY > 0 ? 1.12 : .89))); draw3d(); }, {passive:false});
+  cv.addEventListener('dblclick', () => { V3.az = -1.95; V3.el = .78; V3.d = 13; draw3d(); });
+  window.addEventListener('resize', draw3d);
+  const cam = $('cam'); cam.onload = () => { cam.style.display = 'block'; }; cam.onerror = () => { cam.style.display = 'none'; };
+  if (!DEMO) setInterval(async () => {
+    try { const d = await (await fetch('/api/viz', {cache:'no-store'})).json(); VZ = d.pts || []; } catch (e) { VZ = []; }
+    cam.src = '/api/cam.jpg?t=' + Date.now(); draw3d();
+  }, 500);
+}
 poll(); setInterval(poll, 1000);
 }
 </script>
