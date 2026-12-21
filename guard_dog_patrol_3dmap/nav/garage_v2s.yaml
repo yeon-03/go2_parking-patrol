@@ -1,0 +1,10 @@
+free_thresh: 0.25
+image: garage_v2s.png
+mode: trinary
+negate: 0
+occupied_thresh: 0.65
+origin:
+- -24.528
+- -30.281
+- 0.0
+resolution: 0.05

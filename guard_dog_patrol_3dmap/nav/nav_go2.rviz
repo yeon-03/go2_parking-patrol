@@ -1,0 +1,82 @@
+Panels: []
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: false
+      Reference Frame: <Fixed Frame>
+    - Class: rviz_default_plugins/Map
+      Name: 지도
+      Enabled: true
+      Topic: {Value: /map, Depth: 1, Durability Policy: Transient Local, Reliability Policy: Reliable, History Policy: Keep Last}
+      Color Scheme: map
+      Alpha: 0.9
+    - Class: rviz_default_plugins/Map
+      Name: 전역 비용지도
+      Enabled: true
+      Topic: {Value: /global_costmap/costmap, Depth: 1, Durability Policy: Transient Local, Reliability Policy: Reliable, History Policy: Keep Last}
+      Color Scheme: costmap
+      Alpha: 0.3
+    - Class: rviz_default_plugins/Map
+      Name: 근거리 비용지도
+      Enabled: true
+      Topic: {Value: /local_costmap/costmap, Depth: 1, Durability Policy: Volatile, Reliability Policy: Reliable, History Policy: Keep Last}
+      Color Scheme: costmap
+      Alpha: 0.5
+    - Class: nav2_rviz_plugins/ParticleCloud
+      Name: AMCL 입자
+      Enabled: true
+      Topic: {Value: /particle_cloud, Depth: 5, Durability Policy: Volatile, Reliability Policy: Best Effort, History Policy: Keep Last}
+      Color: 0; 180; 255
+      Shape: Arrow (Flat)
+      Min Arrow Length: 0.1
+      Max Arrow Length: 0.3
+    - Class: rviz_default_plugins/LaserScan
+      Name: 스캔
+      Enabled: true
+      Topic: {Value: /scan, Depth: 5, Durability Policy: Volatile, Reliability Policy: Reliable, History Policy: Keep Last}
+      Size (m): 0.06
+      Style: Flat Squares
+      Color Transformer: FlatColor
+      Color: 255; 60; 60
+    - Class: rviz_default_plugins/Path
+      Name: 전역 경로
+      Enabled: true
+      Topic: {Value: /plan, Depth: 5, Durability Policy: Volatile, Reliability Policy: Reliable, History Policy: Keep Last}
+      Color: 0; 255; 0
+      Line Style: Billboards
+      Line Width: 0.05
+    - Class: rviz_default_plugins/Path
+      Name: 근거리 경로
+      Enabled: true
+      Topic: {Value: /local_plan, Depth: 5, Durability Policy: Volatile, Reliability Policy: Reliable, History Policy: Keep Last}
+      Color: 255; 255; 0
+      Line Style: Billboards
+      Line Width: 0.04
+    - Class: rviz_default_plugins/RobotModel
+      Name: Go2
+      Enabled: true
+      Description Source: Topic
+      Description Topic: {Value: /robot_description, Depth: 1, Durability Policy: Transient Local, Reliability Policy: Reliable, History Policy: Keep Last}
+  Global Options:
+    Fixed Frame: map
+    Background Color: 30; 30; 30
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/SetInitialPose
+      Topic: {Value: /initialpose}
+    - Class: rviz_default_plugins/SetGoal
+      Topic: {Value: /goal_pose}
+  Views:
+    Current:
+      Class: rviz_default_plugins/ThirdPersonFollower
+      Name: 로봇 따라가기
+      Target Frame: base_footprint
+      Distance: 9.0
+      Pitch: 0.9
+      Yaw: 3.1416
+      Focal Point: {X: 1.5, Y: 0.0, Z: 0.0}
+      Near Clip Distance: 0.01
+      Value: ThirdPersonFollower (rviz_default_plugins)
