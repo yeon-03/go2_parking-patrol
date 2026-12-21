@@ -1,0 +1,32 @@
+map_server:
+  ros__parameters:
+    yaml_filename: ""          # localize.sh 가 지정
+    frame_id: map
+amcl:
+  ros__parameters:
+    global_frame_id: map
+    odom_frame_id: odom
+    base_frame_id: base_footprint
+    scan_topic: /scan
+    robot_model_type: "nav2_amcl::OmniMotionModel"   # Go2 는 옆걸음 가능
+    alpha1: 0.3
+    alpha2: 0.3
+    alpha3: 0.3
+    alpha4: 0.3
+    alpha5: 0.3
+    laser_model_type: likelihood_field
+    laser_min_range: 0.3
+    laser_max_range: 15.0
+    max_beams: 120
+    sigma_hit: 0.1
+    laser_likelihood_max_dist: 1.0
+    z_hit: 0.8
+    z_rand: 0.2
+    min_particles: 500
+    max_particles: 3000
+    update_min_d: 0.05
+    update_min_a: 0.05
+    resample_interval: 1
+    transform_tolerance: 0.3
+    tf_broadcast: false
+    set_initial_pose: false

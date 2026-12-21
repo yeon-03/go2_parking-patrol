@@ -1,0 +1,47 @@
+Panels: []
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Reference Frame: <Fixed Frame>
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Map
+      Enabled: true
+      Topic: {Value: /cloud_map, Depth: 1, Durability Policy: Volatile, Reliability Policy: Reliable, History Policy: Keep Last}
+      Size (m): 0.05
+      Style: Points
+      Color Transformer: AxisColor
+      Axis: Z
+      Decay Time: 0
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Live
+      Enabled: true
+      Topic: {Value: /utlidar/cloud_struct, Depth: 5, Durability Policy: Volatile, Reliability Policy: Best Effort, History Policy: Keep Last}
+      Size (m): 0.04
+      Style: Points
+      Color Transformer: FlatColor
+      Color: 255; 80; 80
+      Decay Time: 0
+    - Class: rviz_default_plugins/RobotModel
+      Name: Go2
+      Enabled: true
+      Description Source: Topic
+      Description Topic: {Value: /robot_description, Depth: 1, Durability Policy: Transient Local, Reliability Policy: Reliable, History Policy: Keep Last}
+    - Class: rviz_default_plugins/TF
+      Name: TF
+      Enabled: false
+  Global Options:
+    Fixed Frame: map
+  Views:
+    Current:
+      Class: rviz_default_plugins/ThirdPersonFollower
+      Name: 로봇 따라가기
+      Target Frame: base_link
+      Distance: 7.0
+      Pitch: 0.55
+      Yaw: 3.1416
+      Focal Point: {X: 1.5, Y: 0.0, Z: 0.0}
+      Near Clip Distance: 0.01
+      Value: ThirdPersonFollower (rviz_default_plugins)
